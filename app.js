@@ -16,6 +16,33 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=35129,variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
+let mix={drums:true,bass:true,chords:true,lead:true},held=null,section='Hook',sectionIndex=0;
+let invalidateQueue=()=>{};
+const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+const notesFor=(phraseSeed,part)=>arrange($('key').value,+$('length').value,phraseSeed,$('style').value,part);
+function mixer(){
+  $('pads').replaceChildren();
+  for(const [track,enabled] of Object.entries(mix)){
+    const button=document.createElement('button');
+    button.className='pad';button.setAttribute('aria-pressed',enabled);
+    button.setAttribute('aria-label',instruments[track].name+' instrument');
+    const title=document.createElement('b');title.textContent=instruments[track].name;
+    const sound=document.createElement('small');sound.textContent=instruments[track].sound;
+    button.append(title,sound);
+    button.onclick=()=>{mix[track]=!mix[track];button.setAttribute('aria-pressed',mix[track]);audio.fade(track,mix[track]);drawRoll()};
+    $('pads').append(button);
+  }
+  $('addInstrument').disabled=$('style').value==='classic'||Object.keys(mix).length===Object.keys(instruments).length;
+}
+function holdUI(){
+  $('hold').textContent=held?'Release groove':'Hold groove';
+  $('hold').setAttribute('aria-pressed',Boolean(held));
+  $('heldOptions').hidden=!held;
+  $('loop').disabled=$('mode').value==='endless'||Boolean(held);
+}
+function phraseTitle(){
+  $('seqname').textContent=section+' · '+String(variation).padStart(2,'0');
+}
 const patch=()=>patches[patchIndex];
 const bpm=()=>Math.min(180,Math.max(45,Number($('bpm').value)||90));
 const duration=()=>Number($('length').value)*4*60/bpm();
@@ -32,6 +59,8 @@ function drawHero(t=0){
   const glow=ctx.createRadialGradient(w*.76,h*.55,0,w*.76,h*.55,w*.48);
   glow.addColorStop(0,'#66518640');glow.addColorStop(.7,'#42245422');glow.addColorStop(1,'#0000');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
   ctx.fillStyle='#baafdb21';for(let x=12;x<w;x+=15)for(let y=11;y<h;y+=15)ctx.fillRect(x,y,.9,.9);
+  let energy=0;
+  if(playing&&audio.analyser){audio.analyser.getByteFrequencyData(audio.spectrum);energy=audio.spectrum.slice(1,7).reduce((a,b)=>a+b,0)/(6*255)}
   const colors=[['#9881e0','#b296ed','#f1d8ff','#bca7fd','#b59af3'],['#b76b77','#f29a7d','#f9d9ce','#efaa8a','#da7fab'],['#6c99c2','#63babb','#c2e6ec','#80c9d4','#86b7bf'],['#ae76b4','#cc8dcf','#ffe1eb','#dea9de','#b28ce8']][patchIndex];
   const grad=ctx.createLinearGradient(w*.18,0,w,0);
   for(let i=0;i<5;i++)grad.addColorStop(i/4,colors[i]);
@@ -46,7 +75,7 @@ function drawHero(t=0){
       const u=n/300,x=w*(.14+.92*u),amp=Math.min(1,u*2.4);
       const fold=2*Math.PI*(u*1.92+.35*s+.10*Math.sin(5*u+s*2)) + .055*Math.sin(phase);
       const envelope=.21+.92*Math.exp(-((u-.66)**2)/.105);
-      const y=h*(.56+.045*Math.cos(u*8)+amp*envelope*(.28*Math.sin(fold)+.15*Math.sin(fold*.59+s*4.7)+.12*(s-.5)*Math.cos(u*8)+.028*Math.sin(fold*2+s*5)));
+      const y=h*(.56+.045*Math.cos(u*8)+amp*envelope*(1+energy*.32)*(.28*Math.sin(fold)+.15*Math.sin(fold*.59+s*4.7)+.12*(s-.5)*Math.cos(u*8)+.028*Math.sin(fold*2+s*5)));
       if(n===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
@@ -59,7 +88,7 @@ function drawRoll(){
  for(let i=0;i<total;i++){const x=i*w/total;ctx.fillStyle=i%4===0?'#39343f':'#27242c';ctx.fillRect(x,0,1,h);if(i%4===0&&(w/bars>36||i%8===0)){ctx.fillStyle='#8d849b';ctx.fillText(String(i/4+1).padStart(2,'0'),x+5,4)}}
  for(let y=22;y<h;y+=10){ctx.fillStyle='#24212b';ctx.fillRect(0,y,w,1)}
  const pitches=score.map(n=>n.pitch),low=Math.min(...pitches),range=Math.max(...pitches)-low||1;
- for(const n of score){const x=n.beat*w/total,y=h-6-(n.pitch-low)/range*(h-25);ctx.fillStyle=n.velocity>.6?'#b8a0e9':'#76648f';ctx.fillRect(x+1,y,Math.max(2,n.duration*w/total-2),3)}
+ for(const n of score){const x=n.beat*w/total,y=h-6-(n.pitch-low)/range*(h-25);if(!mix[n.track])continue;ctx.fillStyle=({drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95'})[n.track];ctx.fillRect(x+1,y,Math.max(2,n.duration*w/total-2),3)}
 }
 function paintKnobs(){
  document.querySelectorAll('.knob').forEach((el,i)=>{el.style.setProperty('--angle',knobs[i]*2.7+'deg');el.style.setProperty('--turn',(knobs[i]*2.7-135)+'deg');el.querySelector('input').value=knobs[i];el.querySelector('output').textContent=knobs[i]+'%'});
@@ -75,41 +104,83 @@ function updateTransport(){
  $('play').innerHTML='<i>'+icon(playing?'pause':'play')+'</i>';$('play').ariaLabel=playing?'Pause sequence':'Play sequence';
 }
 function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;if(reset)position=0;audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
-async function start(){
- stop(false);const request=token,p=patch();
- try{
-   await audio.prepare(p,score);if(request!==token)return;
-   if(position>=duration()-.01)position=0;
-   const seconds=60/bpm();let cursor=score.findIndex(n=>n.beat*seconds+n.duration*seconds>position);if(cursor<0)cursor=0;
-   origin=audio.ctx.currentTime+.04-position;playing=true;
-   function schedule(){
-     const now=audio.ctx.currentTime;
-     while(cursor<score.length&&origin+score[cursor].beat*seconds<now+.16){
-       const n=score[cursor++],when=origin+n.beat*seconds;
-       const actual=Math.max(now+.003,when),hold=when+n.duration*seconds-actual;
-       if(hold>.02)audio.sound(p,n,actual,hold,knobs);
-     }
-   }
-   let lastDraw=0;
-   function tick(t){
-     position=Math.max(0,audio.ctx.currentTime-origin);
-     if(position>=duration()){stop();if(loop)start();return}
-     updateTransport();if(t-lastDraw>130&&!matchMedia('(prefers-reduced-motion: reduce)').matches){drawHero(t);lastDraw=t}
-     frame=requestAnimationFrame(tick);
-   }
-   schedule();timer=setInterval(schedule,45);frame=requestAnimationFrame(tick);
- }catch{if(request===token){stop();notify('Audio could not start. Check the audio engine and try again.')}}
+function nextPhrase(){
+  if(held){
+    const stages=['Hook','Bridge','Hook','Breakdown'];
+    const idx=$('develop').value==='develop'?sectionIndex+1:0;
+    const part=stages[idx%stages.length];
+    return {seed:held.seed,variation:held.variation,section:part==='Hook'?held.section:part,index:idx};
+  }
+  if($('mode').value==='endless')return {seed:newSeed(),variation:variation+1,section:'Hook',index:0};
+  if(loop)return {seed,variation,section,index:0};
+  return null;
 }
-function refreshScore(){stop();score=makeScore($('key').value,+$('length').value,seed);$('seqname').textContent='Variation '+String(variation).padStart(2,'0');drawRoll();updateTransport()}
+async function start(){
+  $('recordedAudio').pause();mediaSource='live';
+  stop(false);
+  const request=token,p=patch(),seconds=60/bpm(),length=duration();
+  try{
+    const preload=score.filter(n=>n.track==='chords');
+    if(p.program!==undefined){
+      // Every generated chord is diatonic and lies in this range.
+      for(let pitch=48;pitch<=88;pitch+=4){
+        preload.push({pitch,velocity:.4});
+        if($('style').value==='classic')preload.push({pitch,velocity:.8});
+      }
+    }
+    await audio.prepare(p,preload);
+    if(request!==token)return;
+    for(const track of Object.keys(instruments))audio.fade(track,Boolean(mix[track]),true);
+    if(position>=length-.01)position=0;
+    let current={notes:score,cursor:0},next=null;
+    while(current.cursor<score.length&&(score[current.cursor].beat+score[current.cursor].duration)*seconds<=position)current.cursor++;
+    origin=audio.ctx.currentTime+.04-position;playing=true;
+    invalidateQueue=()=>{if(!next?.cursor)next=null};
+    function schedulePart(part,base,now){
+      while(part.cursor<part.notes.length && base+part.notes[part.cursor].beat*seconds<now+.16){
+        const n=part.notes[part.cursor++],when=base+n.beat*seconds,actual=Math.max(now+.002,when);
+        const hold=when+n.duration*seconds-actual;
+        if(hold>.02 && Object.hasOwn(mix,n.track))audio.event(p,n,actual,hold,knobs);
+      }
+    }
+    function schedule(){
+      const now=audio.ctx.currentTime;
+      if(now>=origin+length+.5){stop();if($('mode').value==='endless'||held||loop)start();return}
+      schedulePart(current,origin,now);
+      if(now+.16>=origin+length){
+        if(!next){const spec=nextPhrase();if(spec)next={...spec,notes:notesFor(spec.seed,spec.section),cursor:0}}
+        if(next)schedulePart(next,origin+length,now);
+        if(now>=origin+length){
+          if(!next){stop();return}
+          origin+=length;seed=next.seed;variation=next.variation;section=next.section;sectionIndex=next.index;
+          current=next;score=next.notes;next=null;phraseTitle();drawRoll();
+        }
+      }
+      position=Math.max(0,now-origin);
+    }
+    let lastDraw=0;
+    function tick(t){
+      if(!playing)return;
+      updateTransport();
+      if(t-lastDraw>130&&!matchMedia('(prefers-reduced-motion: reduce)').matches){drawHero(t);lastDraw=t}
+      frame=requestAnimationFrame(tick);
+    }
+    schedule();timer=setInterval(schedule,40);frame=requestAnimationFrame(tick);
+  }catch(err){if(request===token){stop();notify('Playback could not start. Check the selected instrument and try again.')}console.error(err)}
+}
+function refreshScore(){
+  stop();held=null;section='Hook';sectionIndex=0;score=notesFor(seed,section);
+  holdUI();phraseTitle();drawRoll();updateTransport();
+}
 function usePatch(index,values){stop();patchIndex=index;knobs=values?[...values]:[...patch().knobs];$('patchTitle').textContent=patch().name;$('category').textContent=patch().category;$('synth').textContent=patch().engine;$('patchCount').textContent=String(index+1).padStart(2,'0')+' / 04';paintKnobs();drawHero()}
 $('play').onclick=()=>playing?stop(false):start();
-$('stop').onclick=()=>stop();$('loop').onclick=()=>{loop=!loop;$('loop').setAttribute('aria-pressed',loop)};
+$('stop').onclick=()=>stop();$('loop').onclick=()=>{loop=!loop;invalidateQueue();$('loop').setAttribute('aria-pressed',loop)};
 $('volume').oninput=e=>audio.level(+e.target.value/100);
 $('generate').onclick=()=>{seed=crypto.getRandomValues(new Uint32Array(1))[0];variation++;refreshScore();start()};
 $('prev').onclick=()=>usePatch((patchIndex+3)%4);$('next').onclick=()=>usePatch((patchIndex+1)%4);
 $('reset').onclick=()=>{knobs=[...patch().knobs];paintKnobs();notify('Patch controls reset')};
 $('audition').onclick=async()=>{
- stop();const request=token,p=patch(),notes=score.slice(0,1).map(n=>({...n,pitch:n.pitch+12,velocity:.75}));
+ $('recordedAudio').pause();stop();const request=token,p=patch(),notes=score.slice(0,1).map(n=>({...n,pitch:n.pitch+12,velocity:.75}));
  try{await audio.prepare(p,notes);if(request!==token)return;audio.sound(p,notes[0],audio.ctx.currentTime+.02,1.45,knobs);$('audition').innerHTML='<i>'+icon('wave')+'</i>Playing';auditionTimer=setTimeout(()=>$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition',2200)}
  catch{if(request===token)notify('This instrument could not load. Try again.')}
 };
@@ -121,18 +192,56 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;seed=s.seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;$('style').value=s.style||'classic';$('mode').value=s.mode||'fixed';mix=s.mix?{...s.mix}:{chords:true};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={name:input.value.trim(),patch:patchIndex,knobs,seed,variation,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={name:input.value.trim(),patch:patchIndex,knobs,seed,variation,style:$('style').value,mix,mode:$('mode').value,section,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
 $('browse').onclick=library;$('close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='library')library();else if(b.dataset.nav==='sessions')sessions();else window.scrollTo({top:0,behavior:'smooth'})});
 new ResizeObserver(()=>{drawHero();drawRoll()}).observe(document.querySelector('.content'));
-paintKnobs();refreshScore();drawHero();
+$('style').onchange=()=>{
+ const style=styles[$('style').value];
+ $('bpm').value=style.bpm;mix={drums:true,bass:true,chords:true,lead:true};variation=1;seed=newSeed();
+ usePatch(style.patch);refreshScore();mixer();
+};
+$('mode').onchange=()=>{invalidateQueue();holdUI()};
+$('hold').onclick=()=>{
+ if(held){held=null;$('mode').value='endless'}
+ else{held={seed,variation,section};sectionIndex=0;$('develop').value='loop'}
+ invalidateQueue();holdUI();
+};
+$('develop').onchange=()=>{sectionIndex=0;invalidateQueue()};
+$('addInstrument').onclick=()=>{
+ show('Add instrument');
+ for(const [track,instrument] of Object.entries(instruments)){
+   if(Object.hasOwn(mix,track))continue;
+   choice(instrument.name,instrument.sound,'#bba1ef',false,()=>{mix[track]=true;audio.fade(track,true);mixer();drawRoll();d.close()});
+ }
+};
+const hero=document.querySelector('.hero');
+function resizeHero(){requestAnimationFrame(()=>{drawHero();$('expand').ariaLabel=hero.classList.contains('expanded')||document.fullscreenElement?'Exit fullscreen':'Fullscreen visualizer'})}
+$('expand').onclick=async()=>{
+ if(document.fullscreenElement){await document.exitFullscreen()}
+ else if(hero.classList.contains('expanded'))hero.classList.remove('expanded');
+ else{try{await hero.requestFullscreen()}catch{hero.classList.add('expanded')}}
+ resizeHero();
+};
+document.addEventListener('fullscreenchange',resizeHero);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hero.classList.contains('expanded')){hero.classList.remove('expanded');resizeHero()}});
+let mediaSource='live';
+$('recordedAudio').onplay=()=>{stop();mediaSource='recording'};
+$('repeatRecording').onchange=()=>{$('recordedAudio').loop=$('repeatRecording').checked};
+if('audioSession' in navigator){try{navigator.audioSession.type='playback'}catch{}}
+if('mediaSession' in navigator){
+ navigator.mediaSession.metadata=new MediaMetadata({title:'Phaseform',artist:'Sound Studio'});
+ navigator.mediaSession.setActionHandler('play',()=>mediaSource==='recording'?$('recordedAudio').play():start());
+ navigator.mediaSession.setActionHandler('pause',()=>mediaSource==='recording'?$('recordedAudio').pause():stop(false));
+}
+mixer();paintKnobs();refreshScore();drawHero();

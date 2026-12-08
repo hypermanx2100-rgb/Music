@@ -34,10 +34,10 @@ function makeScore(key, bars, seed) {
   return notes.sort((a,b)=>a.beat-b.beat);
 }
 class AudioEngine {
-  constructor() {this.samples=new Map(); this.voices=new Set(); this.volume=.7}
+  constructor(context=null) {this.context=context; this.buses=new Map(); this.samples=new Map(); this.voices=new Set(); this.volume=.7}
   async ready(){
     if(!this.ctx){
-      const c=this.ctx=new AudioContext();
+      const c=this.ctx=this.context || new AudioContext();
       this.dry=c.createGain(); this.dry.gain.value=.7;
       this.wet=c.createGain(); this.convolver=c.createConvolver();
       const ir=c.createBuffer(2, c.sampleRate*2.3,c.sampleRate);
@@ -45,9 +45,9 @@ class AudioEngine {
       this.convolver.buffer=ir; this.convolver.connect(this.wet);
       this.master=c.createGain(); this.master.gain.value=this.volume;
       const limiter=c.createDynamicsCompressor(); limiter.threshold.value=-12; limiter.ratio.value=6;
-      this.dry.connect(limiter);this.wet.connect(limiter);limiter.connect(this.master);this.master.connect(c.destination);
+      this.dry.connect(limiter);this.wet.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=256;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
     }
-    await this.ctx.resume();
+    if(!this.context)await this.ctx.resume();
   }
   level(value){this.volume=value;if(this.master)this.master.gain.setTargetAtTime(value,this.ctx.currentTime,.025)}
   sampleId(patch,note){return [patch.program,Math.max(24,Math.min(96,4*Math.round(note.pitch/4))),note.velocity>.65?96:64].join('/')}
@@ -61,14 +61,14 @@ class AudioEngine {
       const loaded=await this.samples.get(id);this.samples.set(id,loaded);
     }));
   }
-  sound(patch,note,start,hold,knobs){
+  sound(patch,note,start,hold,knobs,track){
     const c=this.ctx, [bright,motion,space,release]=knobs.map(x=>x/100);
     const hz=440*2**((note.pitch-69)/12),pad=patch===patches[0],fm=patch===patches[1];
     const tail=.07+release*(pad?1.6:.95),attack=pad?.07+motion*.11:.009,end=start+hold+tail;
     const envelope=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
     filter.type='lowpass'; filter.frequency.value=600+bright**1.5*13500;filter.Q.value=.45;
     pan.pan.value=Math.sin(note.pitch*1.7)*.32;
-    filter.connect(envelope);envelope.connect(pan);pan.connect(this.dry);pan.connect(this.convolver);
+    filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.bus(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
     this.wet.gain.setTargetAtTime(space*.85,c.currentTime,.03);
     const peak=note.velocity*(patch.program===undefined?.115:.85);
     envelope.gain.setValueAtTime(.0001,start);
@@ -101,6 +101,58 @@ class AudioEngine {
     const voice={sources,nodes,envelope};this.voices.add(voice);
     sources[0].onended=()=>{this.voices.delete(voice);for(const n of [...sources,...nodes])n.disconnect()};
     for(const source of sources){source.start(start);source.stop(end+.02)}
+  }
+  bus(track){
+    if(!this.buses.has(track)){
+      const gain=this.ctx.createGain();
+      gain.connect(this.dry);
+      if(['chords','lead','bells','arp'].includes(track))gain.connect(this.convolver);
+      this.buses.set(track,gain);
+    }
+    return this.buses.get(track);
+  }
+  fade(track,enabled,immediate=false){
+    if(!this.ctx)return;
+    const gain=this.bus(track).gain,now=this.ctx.currentTime;
+    gain.cancelScheduledValues(now);
+    if(immediate)gain.setValueAtTime(enabled?1:0,now);
+    else gain.setTargetAtTime(enabled?1:0,now,.075);
+  }
+  event(patch,n,start,hold,knobs){
+    if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
+    const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();
+    const noise=n.hit==='hat'||n.hit==='snare',sources=[];
+    let length=hold+.07,peak=.12,attack=.008;
+    const hz=440*2**((n.pitch-69)/12);
+    if(noise){
+      if(!this.noise){
+        this.noise=c.createBuffer(1,c.sampleRate*.4,c.sampleRate);
+        const data=this.noise.getChannelData(0);let seed=137;
+        for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1}
+      }
+      const src=c.createBufferSource();src.buffer=this.noise;
+      filter.type='highpass';filter.frequency.value=n.hit==='hat'?6800:1400;
+      length=n.hit==='hat'?.055:.16;peak=n.hit==='hat'?.15:.36;attack=.002;sources.push(src);
+      if(n.hit==='snare'){const body=c.createOscillator();body.frequency.setValueAtTime(190,start);body.frequency.exponentialRampToValueAtTime(100,start+.10);body.connect(env);sources.push(body)}
+    }else{
+      const osc=c.createOscillator();osc.type=n.track==='bass'?'triangle':n.track==='arp'?'square':'sine';
+      osc.frequency.value=hz;filter.frequency.value=n.track==='bass'?620:n.track==='arp'?1850:6400;
+      peak=n.track==='bass'?.42:n.track==='arp'?.09:.16;
+      if(n.hit==='kick'){length=.23;attack=.002;peak=.72;osc.frequency.setValueAtTime(147,start);osc.frequency.exponentialRampToValueAtTime(43,start+.12)}
+      if(n.track==='lead'||n.track==='bells'){
+        const mod=c.createOscillator(),depth=c.createGain();mod.frequency.value=hz*(n.track==='bells'?2.71:2);
+        depth.gain.setValueAtTime(hz*(n.track==='bells'?1.8:.44),start);depth.gain.exponentialRampToValueAtTime(.02,start+length);
+        mod.connect(depth).connect(osc.frequency);sources.push(mod);
+      }
+      sources.push(osc);
+    }
+    const main=noise?sources[0]:sources[sources.length-1];main.connect(filter).connect(env).connect(this.bus(n.track));
+    env.gain.setValueAtTime(.0001,start);env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(length/3,attack));
+    if(n.track==='bass'||n.track==='lead')env.gain.setValueAtTime(peak*n.velocity*.78,start+length*.75);
+    env.gain.exponentialRampToValueAtTime(.0001,start+length);
+    const voice={sources,envelope:env};this.voices.add(voice);
+    main.onended=()=>{this.voices.delete(voice);for(const node of [...sources,filter,env])node.disconnect()};
+    for(const src of sources){src.start(start);src.stop(start+length+.01)}
   }
   silence(){if(!this.ctx)return;for(const v of this.voices){const t=this.ctx.currentTime;v.envelope.gain.cancelScheduledValues(t);v.envelope.gain.setTargetAtTime(.0001,t,.008);for(const s of v.sources){try{s.stop(t+.04)}catch{}}}}
 }

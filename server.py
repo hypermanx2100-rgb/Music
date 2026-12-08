@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from urllib.parse import urlparse
+import subprocess
 import os
 import wave
 
@@ -63,6 +64,41 @@ def render(program, note, velocity):
 
 
 class Studio(SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        public = {"index.html", "audio.js", "arrangement.js", "app.js", "style.css", "export.js"}
+        route = urlparse(path).path
+        name = "index.html" if route == "/" else route[1:]
+        return str(ROOT / (name if name in public else "__missing__"))
+
+    def do_POST(self):
+        if self.path != "/export.mp3":
+            return self.send_error(404)
+        if self.headers.get_content_type() != "application/octet-stream":
+            return self.send_error(415)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.send_error(400)
+        # 16 bars at the minimum tempo fits in 16 MiB of stereo 44.1 kHz PCM.
+        if size <= 0 or size > 16 * 1024 * 1024 or size % 4:
+            return self.send_error(413)
+        pcm = self.rfile.read(size)
+        if len(pcm) != size:
+            return self.send_error(400)
+        try:
+            result = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-f", "s16le", "-ar", "44100",
+                 "-ac", "2", "-i", "pipe:0", "-c:a", "libmp3lame", "-b:a", "192k",
+                 "-f", "mp3", "pipe:1"], input=pcm, capture_output=True, check=True, timeout=45,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return self.send_error(503, "MP3 encoder unavailable")
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", str(len(result.stdout)))
+        self.end_headers()
+        self.wfile.write(result.stdout)
+
     def do_GET(self):
         path = urlparse(self.path).path
         if not path.startswith("/voice/"):
