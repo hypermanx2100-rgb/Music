@@ -16,9 +16,26 @@
 @media(max-width:650px){
   aside{padding-top:env(safe-area-inset-top);height:calc(57px + env(safe-area-inset-top))}
   .headingActions{flex-direction:column;align-items:stretch}
-  .content{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
-  .transport{position:fixed;z-index:3;bottom:0;left:0;right:0;padding:8px max(15px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));background:#1b1921;border-top:1px solid var(--line);gap:8px}
+  .content{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+
   .transport #play,.transport .iconbutton{width:44px;height:44px}
   .fields input,.fields select,.dialoginput{font-size:16px}
   .nav,.heronav button,.primary,.headingActions button{min-height:44px}
 }
+
+.deck{margin-bottom:16px}
+.deck .transport{display:flex;align-items:center;gap:10px;padding:12px 16px}
+.deck #play{width:auto;min-width:94px;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:650}
+#styles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:0 16px 13px}
+.styleChoice{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px;text-align:left;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:7px;background:#201e26;font-weight:600}
+.styleChoice small{font:10px var(--mono);color:var(--muted)}
+.styleChoice[aria-pressed=true]{color:#e9deff;background:#393044;border-color:#9476bc}
+.styleChoice[data-queued=true]{border-style:dashed;border-color:#bda9d4}
+.tempoFollow{display:flex;align-items:center;gap:7px;margin:0 16px 12px;color:var(--muted);font-size:12px}
+.tempoFollow input{accent-color:var(--violet)}
+.fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:650px){#styles{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:10px}.deck .transport{gap:5px;padding-inline:10px}.deck #play{min-width:76px}.deck .vol input{width:52px}.styleChoice{padding:7px 8px;font-size:13px}}
+@media(max-width:360px){.styleChoice small{font-size:9px}.deck .vol i{display:none}.deck .vol input{width:36px}.fields{grid-template-columns:1fr 1fr}}
+
+@media(max-width:520px){.styleChoice{flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}}
+@media(min-width:365px){.deck #time{white-space:nowrap}}

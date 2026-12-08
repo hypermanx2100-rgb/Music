@@ -24,7 +24,7 @@ assert.equal(chordName('G major',2,'vaporwave'),'Bm7(♭9)');
 // From Dm9 to Fmaj9, keep A, C and E still while F moves up to G.
 assert.deepEqual(nearestVoicing([57,60,64,67],[53,57,60,64]),[55,57,60,64]);
 for (const style of Object.keys(styles)) {
-  const mix = defaultMix(style);
+  const mix = defaultMix(style,5);
   const oldScore=arrange('D minor',4,4581,style,'Hook',4);
   assert.equal(createHash('sha256').update(JSON.stringify(oldScore)).digest('hex').slice(0,16),legacyScores[style]);
   for(const key of ['D minor','G major']){
@@ -75,4 +75,29 @@ for (const style of Object.keys(styles)) {
   }
 }
 assert.ok(forms.size>=6);
+const {grooves,startingTempo,sectionTempo}=vm.runInContext('({grooves,startingTempo,sectionTempo})',context);
+for(const style of Object.keys(styles)){
+  const [lo,hi]=grooves[style].range;
+  const openings=new Set(),tempos=new Set();
+  for(let seed=0;seed<32;seed++){
+    const home=startingTempo(style,seed);
+    tempos.add(home);assert.ok(home>=lo&&home<=hi);
+    const form=cycleForm(seed,6);assert.equal(form[0],'Hook');assert.ok(!form.includes('Intro'));
+    let state={seed,section:'Hook',song:{stage:0}},tempo=home;
+    for(const part of form){
+      assert.equal(state.section,part);
+      const nextTempo=sectionTempo(style,part,home,tempo);
+      assert.ok(nextTempo>=lo&&nextTempo<=hi&&Math.abs(nextTempo-tempo)<=2);tempo=nextTempo;
+      state=advanceSong(state.seed,state.song,style,6);
+    }
+    assert.equal(state.section,'Hook');assert.notEqual(state.seed,seed);
+    const score=arrange('D minor',4,seed,style,'Hook',6,{stage:0}).filter(n=>defaultMix(style)[n.track]);
+    assert.ok(score.some(n=>n.beat===0&&n.hit==='kick'));
+    assert.ok(score.every(n=>n.duration>0&&n.beat>=0&&n.beat+n.duration<=16.00001));
+    openings.add(JSON.stringify(score.filter(n=>n.beat<4)));
+    if(style==='liquid')assert.ok(score.some(n=>n.hit==='snare'&&n.velocity<.3));
+    if(style==='house')assert.ok(score.filter(n=>n.track==='chords').every(n=>n.duration<=.44));
+  }
+  assert.ok(openings.size>=8&&tempos.size>=7);
+}
 console.log('Verified 128 cycles, style-specific harmony, bass roots, recurring hooks, cross-cycle handoffs and legacy scores.');

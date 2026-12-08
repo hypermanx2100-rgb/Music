@@ -12,9 +12,9 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 
 ## Play
 
-1. Choose a style, key, tempo and phrase length. Select **Generate music** to start. During playback, **Queue next variation** brings in a fresh take at the next phrase boundary. Tap it again to cancel. A queued take releases a held groove when it starts.
-2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eleven parts. **Add instrument** brings in any of the remaining parts from the seventeen-part palette. The active patch supplies the chords.
-3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** moves through an intro, builds, hooks, a contrasting middle and a rest. A seeded form varies the route and timing. Each cycle keeps its hook and shares a two-note handoff with the next intro at the same tempo and key.
+1. Tap a style at the top of the studio and press **Play**. During playback, tapping another style cues it for the next available bar. Tap the current style to cancel. **Generate music** starts a fresh variation. During playback, **Queue next variation** brings in a fresh take at the next phrase boundary. Tap it again to cancel. A queued take releases a held groove when it starts.
+2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eight instruments chosen for its groove. **Add instrument** brings in any of the remaining parts from the seventeen-part palette. The active patch supplies the chords.
+3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** opens directly on the groove, then visits a bridge or breakdown, a returning hook and a rest. With **Let tempo follow sections** enabled, the pace changes by up to two BPM at a phrase boundary. Fixed phrases and held grooves keep a steady tempo. Entering a BPM sets a fixed pace.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
 5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. **Export MP3** renders the current mix of the held hook or current phrase offline, then encodes it as stereo MP3. The exported groove also has a native audio player with a Repeat option for listening on a phone.
 6. Use the expand button on the patch artwork for a fullscreen audio-reactive visualizer.
@@ -34,7 +34,7 @@ The **Arp** plays separate chord-tone plucks. Loading a session with a saved swe
 
 French house combines four-on-the-floor kicks with offbeat chord and clav stabs. Drawbar organ, resonant mallets, rim clicks, clav and phrase accents expand the instrument palette. The accent voice can bend several pitches in parallel and introduce vibrato as they settle. The arrangement brings these parts in and out automatically while respecting the live mixer.
 
-New Vaporwave arrangements use a 75 BPM pocket, a lightly accented sixteenth-note shaker, extended electric-piano chords and a sustained lead with delayed vibrato. The lower register enters late in an endless intro. Filtered stereo reflections spread the keys and pad, while tempo-synced repeats answer the lead. The kick and bass feed the center of the mix.
+New Vaporwave arrangements use a 64–84 BPM pocket, a lightly accented sixteenth-note shaker, extended electric-piano chords and a sustained lead with delayed vibrato. Filtered stereo reflections spread the keys and pad, while tempo-synced repeats answer the lead. The kick and bass feed the center of the mix.
 
 Velvet Tines uses three FM operator pairs for the sustained body, pickup harmonics and short hammer attack. Note velocity changes the balance of those components. In Vaporwave, a slow stereo chorus moves the upper instruments around a centered plucked bass. Aurora Drift spreads its detuned oscillators across the stereo field.
 
@@ -44,7 +44,7 @@ The [listening comparison](https://music.hypermanx.com/listen/vaporwave-sound-co
 
 Run `npm ci`, `npm test` and `npm run build` to produce the public site in `dist/`. Serve that directory over HTTPS. The hosting build includes lossless FLAC renders of the two acoustic patches, the pinned browser MP3 encoder, and the installable app shell. The service worker keeps the shell and previously used acoustic notes available offline. Sessions stay in the browser that saved them.
 
-Use **Install app** on supported browsers. In iPhone Safari, open **Share**, then **Add to Home Screen**. On phones the playback controls stay at the bottom while the studio scrolls.
+Use **Install app** on supported browsers. In iPhone Safari, open **Share**, then **Add to Home Screen**. The playback and style controls sit above the patch artwork on phones and desktops.
 
 To regenerate the acoustic assets on Debian with FluidSynth, TimGM6mb and FFmpeg installed, run `python3 tools/render_samples.py`. The original SoundFont and notices are in `web-assets/licenses/`.
 

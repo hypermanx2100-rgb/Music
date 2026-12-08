@@ -67,6 +67,10 @@ class AudioEngine {
     const tail=.07+release*(pad?1.6:.95),attack=pad?.07+motion*.11:.009,end=start+hold+tail;
     const envelope=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
     filter.type='lowpass'; filter.frequency.value=600+bright**1.5*13500;filter.Q.value=.45;
+    if(note.tone==='house'){
+      filter.Q.value=1.1;filter.frequency.setValueAtTime(850+bright*6500,start);
+      filter.frequency.setTargetAtTime(500+bright*1200,start,.065);
+    }
     pan.pan.value=patch.program===undefined?Math.max(-.32,Math.min(.32,(note.pitch-65)/72)):Math.sin(note.pitch*1.7)*.32;
     filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.bus(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
     this.wet.gain.setTargetAtTime(space*.85,c.currentTime,.03);
@@ -262,6 +266,7 @@ class AudioEngine {
     }
   }
   setVaporMix(enabled,beat){
+    this.echoTaps=null;
     if(this.chorusLfo){this.chorusLfo.stop();this.chorusLfo.disconnect();this.chorusLfo=null}
     for(const [bus,input] of this.vaporSends||[])bus.disconnect(input);
     for(const [bus,eq] of this.vaporEQ||[]){
@@ -292,8 +297,7 @@ class AudioEngine {
       this.chorusLfo.connect(depth).connect(delay.delayTime);this.vaporNodes.push(depth);
     }
     this.chorusLfo.start();
-    tap(echo,beat*.375,-.78,.40,3900);
-    tap(echo,beat*.75,.85,.25,2800);
+    this.echoTaps=[tap(echo,beat*.375,-.78,.40,3900),tap(echo,beat*.75,.85,.25,2800)];
     this.vaporNodes.push(reflections,echo);
     for(const track of ['chords','keys','organ','air','lead']){
       const bus=this.bus(track),body=c.createBiquadFilter(),presence=c.createBiquadFilter();
@@ -345,11 +349,27 @@ class AudioEngine {
       const src=this.noiseSource();
       filter.type='highpass';filter.frequency.value=n.hit==='hat'?6800:1400;
       length=n.hit==='hat'?.055:.16;peak=n.hit==='hat'?.15:.36;attack=.002;sources.push(src);
-      if(n.hit==='snare'){const body=c.createOscillator();body.frequency.setValueAtTime(190,start);body.frequency.exponentialRampToValueAtTime(100,start+.10);body.connect(env);sources.push(body)}
+      if(n.hit==='snare'&&n.tone==='house'){filter.type='bandpass';filter.frequency.value=1550;filter.Q.value=.75;length=.16;peak=.62}
+      else if(n.hit==='snare'){
+        const body=c.createOscillator();body.frequency.setValueAtTime(n.tone==='liquid'?244:190,start);body.frequency.exponentialRampToValueAtTime(100,start+.10);body.connect(env);sources.push(body);
+        if(n.tone==='liquid'){length=n.velocity<.5?.06:.12;filter.frequency.value=2300}
+        if(n.tone==='synthwave'){length=.22;filter.frequency.value=1050}
+      }
     }else{
       const osc=c.createOscillator();osc.type=n.track==='bass'?'triangle':n.track==='arp'?'square':'sine';
       osc.frequency.value=hz;filter.frequency.value=n.track==='bass'?620:n.track==='arp'?1850:6400;
       peak=n.track==='bass'?.42:n.track==='arp'?.09:.16;
+      if(n.track==='bass'&&(n.tone==='synthwave'||n.tone==='house')){
+        const disco=n.tone==='house';
+        osc.type=disco?'square':'sawtooth';filter.Q.value=disco?1.3:.85;
+        filter.frequency.setValueAtTime(hz*(disco?9:13),start);
+        filter.frequency.setTargetAtTime(hz*(disco?2.1:3),start,disco?.036:.075);
+        peak=disco?.31:.38;
+      }
+      if(n.track==='bass'&&n.tone==='liquid'){
+        if(!this.subWave)this.subWave=c.createPeriodicWave(new Float32Array(4),new Float32Array([0,1,.24,.11]));
+        osc.setPeriodicWave(this.subWave);filter.frequency.value=460;attack=.018;
+      }
       if(this.vapor&&n.track==='bass'){
         if(!this.bassString){
           // Pluck position sets the relative strength of each string harmonic.
@@ -363,7 +383,12 @@ class AudioEngine {
         filter.Q.value=.62;attack=.012;
       }
       if(n.hit==='kick'){length=this.vapor?.18:.23;attack=.002;peak=this.vapor?.61:.72;osc.frequency.setValueAtTime(147,start);osc.frequency.exponentialRampToValueAtTime(43,start+.12)}
-      if(n.track==='lead'||n.track==='bells'){
+      if(n.track==='lead'&&n.tone==='synthwave'){
+        osc.type='sawtooth';filter.Q.value=.85;peak=.15;attack=.029;
+        filter.frequency.setValueAtTime(hz*2,start);
+        filter.frequency.exponentialRampToValueAtTime(Math.min(8900,hz*7),start+.068);
+        filter.frequency.setTargetAtTime(hz*3.5,start+.07,.16);
+      }else if(n.track==='lead'||n.track==='bells'){
         const mod=c.createOscillator(),depth=c.createGain();mod.frequency.value=hz*(n.track==='bells'?2.71:2);
         depth.gain.setValueAtTime(hz*(n.track==='bells'?1.8:.44),start);depth.gain.exponentialRampToValueAtTime(.02,start+length);
         mod.connect(depth).connect(osc.frequency);sources.push(mod);
@@ -372,6 +397,12 @@ class AudioEngine {
     }
     const main=noise?sources[0]:sources[sources.length-1];main.connect(filter).connect(env).connect(this.bus(n.track));
     env.gain.setValueAtTime(.0001,start);env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(length/3,attack));
+    if(n.hit==='snare'&&n.tone==='house'){
+      for(const offset of [.012,.025]){
+        env.gain.exponentialRampToValueAtTime(.05*n.velocity,start+offset-.002);
+        env.gain.linearRampToValueAtTime(peak*n.velocity*.85,start+offset);
+      }
+    }
     if(this.vapor&&n.track==='bass'){
       env.gain.exponentialRampToValueAtTime(peak*n.velocity*(.40+.40*Math.exp(-hold)),start+length*.82);
     }else if(n.track==='bass'||n.track==='lead')env.gain.setValueAtTime(peak*n.velocity*.78,start+length*.75);
@@ -384,5 +415,13 @@ class AudioEngine {
       src.stop(start+length+.01);
     }
   }
-  silence(){if(!this.ctx)return;this.setVaporMix(false,0);for(const v of this.voices){const t=this.ctx.currentTime;v.envelope.gain.cancelScheduledValues(t);v.envelope.gain.setTargetAtTime(.0001,t,.008);for(const s of v.sources){try{s.stop(t+.04)}catch{}}}}
+  releaseVoices(when){
+    for(const {envelope,sources} of this.voices){
+      if(envelope.gain.cancelAndHoldAtTime)envelope.gain.cancelAndHoldAtTime(when);
+      else envelope.gain.cancelScheduledValues(when);
+      envelope.gain.setTargetAtTime(.0001,when,.009);
+      for(const source of sources){try{source.stop(when+.05)}catch{}}
+    }
+  }
+  silence(){if(this.ctx){this.setVaporMix(false,0);this.releaseVoices(this.ctx.currentTime)}}
 }

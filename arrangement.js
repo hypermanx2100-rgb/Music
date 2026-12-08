@@ -14,13 +14,30 @@ const instruments = {
   keys:{name:'Soft keys',sound:'Felt piano'}, air:{name:'Air pad',sound:'Stereo saws'},
   answer:{name:'Echo line',sound:'Triangle synth'}, swell:{name:'Swell',sound:'Noise wash'}
 };
+const grooves={
+  synthwave:{range:[92,116],parts:['bass','arp','chords','drums','lead','air','answer','accent']},
+  vaporwave:{range:[64,84],parts:['chords','air','bass','drums','shaker','lead','bells','accent']},
+  house:{range:[116,128],parts:['drums','bass','clav','chords','organ','tamb','shaker','rim']},
+  liquid:{range:[164,176],parts:['drums','bass','keys','chords','shaker','air','rim','swell']}
+};
+function startingTempo(style,seed){
+  const [lo,hi]=grooves[style].range;
+  return lo+cycleHash(seed,312)%(hi-lo+1);
+}
+function sectionTempo(style,part,home,current){
+  const [lo,hi]=grooves[style].range;
+  const shift={Rest:-4,Breakdown:-3,Bridge:-1,Hook:1,Build:3}[part]||0;
+  const target=Math.max(Math.min(lo,home),Math.min(Math.max(hi,home),home+shift));
+  return current+Math.max(-2,Math.min(2,target-current));
+}
 function restoreMix(saved){
   if(!saved)return {chords:true};
   const {sweep,...mix}=saved;
   if(sweep!==undefined)mix.arp=Boolean(sweep||mix.arp);
   return mix;
 }
-function defaultMix(style){
+function defaultMix(style,version=6){
+  if(version>=6)return Object.fromEntries(grooves[style].parts.map(part=>[part,true]));
   const colors={
     synthwave:['arp','tamb','air','answer','accent','organ','clav'],
     vaporwave:['keys','air','shaker','bells','accent','mallet','organ'],
@@ -81,10 +98,11 @@ const harmonyStyles = {
   house:{major:[7,6,2,6,4,4,0],minor:[8,0,4,7,4,3,6],hold:1.65,common:.9,fifth:2.2},
   liquid:{major:[4,5,4,6,3,7,0],minor:[7,0,5,6,5,7,3],hold:.45,common:1.8,fifth:1.7}
 };
-function harmonyFor(key,bars,seed,style){
+function harmonyFor(key,bars,seed,style,version=5){
   const profile=harmonyStyles[style],major=keyList[key][1];
   const home=0,relative=major?5:2,weights=major?profile.major:profile.minor;
-  const plan=[home];
+  const openings=style==='vaporwave'?[home,relative,3,relative]:style==='house'?[home,home,3,relative]:[home,home,relative,5];
+  const plan=[version>=6?openings[cycleHash(seed,415)%openings.length]:home];
   for(let bar=1;bar<bars;bar++){
     // Reprise the opening of a longer phrase, then give it another ending.
     if(bar>=8&&bar%8<2){plan.push(plan[bar%8]);continue}
@@ -114,7 +132,7 @@ function chordName(key,degree,style){
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
-  const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId):null;
+  const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId,version):null;
   const tune=makeScore(key,bars,seed,plan);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
   const style=styles[styleId],notes=[];
@@ -161,9 +179,59 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     if(version===1)for(let b=0,j=0;b<4;b+=arpStep,j++)add('arp',base+b,chord[j%3].pitch+12,.27,.52);
     for(const b of [0,2.5])add('bells',base+b,chord[(i+Math.floor(b))%3].pitch+24,.75,.4);
   }
-  const voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section,version) : notes;
+  let voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section,version) : notes;
+  if(version>=6)voiced=styleGroove(voiced,styleId,seed,section,bars);
   if(version>=3)return orchestrate(voiced,{key,bars,seed,styleId,section,song,version}).sort((a,b)=>a.beat-b.beat);
   return notes.sort((a,b)=>a.beat-b.beat);
+}
+
+function styleGroove(notes,style,seed,section,bars){
+  const variation=cycleHash(seed,516)%3;
+  const result=[];
+  const leadPhrases=new Set();
+  for(const n of notes){
+    const beat=n.beat%4,bar=Math.floor(n.beat/4);
+    if(style==='vaporwave'){
+      if(n.track==='shaker' && (Math.round(beat*4)+variation)%4===3)continue;
+      if(n.track==='lead'&&bar%4===variation)continue;
+      if(n.track==='bells'&&bar%4!==variation)continue;
+    }
+    if(style==='synthwave'&&n.track==='bass'){
+      const octave=Math.floor(beat*2)%4===(variation+1)%4;
+      result.push({...n,tone:style,pitch:n.pitch%12+36+(octave?12:0),velocity:beat%1===0?.86:.64});continue;
+    }
+    if(style==='synthwave'&&n.track==='lead'){
+      const halfBar=Math.floor(n.beat/2);
+      if(leadPhrases.has(halfBar))continue;
+      leadPhrases.add(halfBar);
+      result.push({...n,tone:style,duration:Math.min(4-beat,beat<2?1.35:.84)});continue;
+    }
+    if(style==='house'&&n.track==='chords'){
+      const longChop=Math.floor(beat)===((bar+variation)%3);
+      result.push({...n,tone:style,duration:longChop?.44:.18});continue;
+    }
+    if(style==='house'&&n.track==='bass'){
+      result.push({...n,tone:style,pitch:n.pitch%12+36+(beat===3.25?12:0),duration:Math.min(n.duration,.43)});continue;
+    }
+    if(style==='house'&&n.track==='drums'&&n.hit==='hat'&&beat%1===0)continue;
+    if(style==='house'&&n.track==='clav'&&beat===3.5&&bar%2===variation%2)continue;
+    if(style==='liquid'){
+      if(n.hit==='kick'&&beat===1.75&&bar%2===variation%2)continue;
+      if(n.track==='bass'){
+        if(beat===1.75)continue;
+        result.push({...n,tone:style,pitch:30+(n.pitch-30+120)%12,duration:beat===0?2.30:1.35});continue;
+      }
+    }
+    result.push(n.track==='drums'?{...n,tone:style}:n);
+  }
+  if(style==='liquid'&&section!=='Breakdown'){
+    for(let bar=0;bar<bars;bar++){
+      const base=bar*4,ghost=[.75,2.75,3.25][(bar+variation)%3];
+      result.push({track:'drums',tone:style,hit:'snare',pitch:38,beat:base+ghost,duration:.10,velocity:.25});
+      for(const step of [.75,2.25,3.75])result.push({track:'drums',tone:style,hit:'hat',pitch:42,beat:base+step,duration:.07,velocity:.28});
+    }
+  }
+  return result;
 }
 
 // Try each inversion in the electric piano's register. Keep the voices
@@ -231,15 +299,17 @@ function cycleHash(seed,salt){
   x=Math.imul(x^(x>>>16),0x45d9f3b);
   return (x^(x>>>16))>>>0;
 }
-function cycleForm(seed){
+function cycleForm(seed,version=5){
   const pick=cycleHash(seed,19);
+  if(version>=6)return ['Hook',...(pick&1?['Build','Hook']:[]),
+    pick&4?'Bridge':'Breakdown',...(pick&8?['Build']:[]),'Hook','Rest'];
   return ['Intro',...(pick&1?['Build']:[]),'Hook',...(pick&2?['Hook']:[]),
     pick&4?'Bridge':'Breakdown',...(pick&8?['Build']:[]),'Hook','Rest'];
 }
-function advanceSong(seed,song,style){
-  const stage=song.stage+1,form=cycleForm(seed);
+function advanceSong(seed,song,style,version=5){
+  const stage=song.stage+1,form=cycleForm(seed,version);
   if(stage<form.length)return {seed,song:{...song,stage},section:form[stage]};
-  return {seed:cycleHash(seed,613),section:'Intro',song:{stage:0,carry:songTone(seed),voice:cycleVoice(style,seed),lastBuild:buildMethod(seed,song)}};
+  return {seed:cycleHash(seed,613),section:version>=6?'Hook':'Intro',song:{stage:0,carry:songTone(seed),voice:cycleVoice(style,seed),lastBuild:buildMethod(seed,song)}};
 }
 function songTone(seed){return cycleHash(seed,43)}
 const anchors={synthwave:['organ','answer','chords'],vaporwave:['keys','bells','organ'],house:['clav','organ','chords'],liquid:['mallet','keys','chords']};
@@ -250,7 +320,7 @@ function buildMethod(seed,song){
 }
 function orchestrate(notes,{key,bars,seed,styleId,section,song,version}){
   const total=bars*4,stage=song?.stage||0,choice=cycleHash(seed,stage+101);
-  const anchor=section==='Intro'&&song?.voice?song.voice:cycleVoice(styleId,seed),strong=new Set(['drums','bass','lead','arp','tamb','rim']);
+  const anchor=version>=6?({synthwave:'chords',vaporwave:'chords',house:'clav',liquid:'keys'})[styleId]:section==='Intro'&&song?.voice?song.voice:cycleVoice(styleId,seed),strong=new Set(['drums','bass','lead','arp','tamb','rim']);
   const entrance=['chords',styleId==='house'?'organ':'air',styleId==='liquid'?'shaker':'bass'][choice%3];
   const opening=section==='Intro',resting=section==='Rest',building=section==='Build';
   const method=buildMethod(seed,song);

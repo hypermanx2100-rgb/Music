@@ -16,7 +16,7 @@ async function encodeMp3(pcm,rate){
 // Render the same instrument events offline so exporting never interrupts the live mix.
 async function exportGroove(){
   const button=$('export');
-  const groove=held||{seed,section,song},style=$('style').value,seconds=60/bpm();
+  const groove=held||{seed,section,song},style=styleId,seconds=60/bpm();
   const events=notesFor(groove.seed,groove.section,groove.song).filter(n=>mix[n.track]);
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;
