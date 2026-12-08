@@ -17,7 +17,8 @@ async function encodeMp3(pcm,rate){
 async function exportGroove(){
   const button=$('export');
   const groove=held||{seed,section,song},style=styleId,seconds=60/bpm();
-  const events=notesFor(groove.seed,groove.section,groove.song).filter(n=>mix[n.track]);
+  const phrase=notesFor(groove.seed,groove.section,groove.song);
+  const events=phrase.filter(n=>mix[n.track]);
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;
   const sound=patch(),settings=[...knobs],rate=44100;
@@ -30,6 +31,7 @@ async function exportGroove(){
     renderer.volume=audio.volume;
     await renderer.prepare(sound,events.filter(n=>n.track==='chords'));
     renderer.setVaporMix(vaporMix,seconds);
+    renderer.beginPhrase(phrase,sound,0,seconds);
     for(const n of events)renderer.event(sound,n,n.beat*seconds,n.duration*seconds,settings);
     const result=await context.startRendering();
     // Interleaved little-endian PCM is the input contract of the MP3 endpoint.

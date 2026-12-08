@@ -72,7 +72,7 @@ class AudioEngine {
       filter.frequency.setTargetAtTime(500+bright*1200,start,.065);
     }
     pan.pan.value=patch.program===undefined?Math.max(-.32,Math.min(.32,(note.pitch-65)/72)):Math.sin(note.pitch*1.7)*.32;
-    filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.bus(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
+    filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.input(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
     this.wet.gain.setTargetAtTime(space*.85,c.currentTime,.03);
     const peak=note.velocity*(patch.program===undefined?.115:.85)*(this.vapor&&fm?1.5:1);
     envelope.gain.setValueAtTime(.0001,start);
@@ -135,6 +135,12 @@ class AudioEngine {
     }
     return this.buses.get(track);
   }
+  input(track){return this.groove?.equalizers.get(track)||this.bus(track)}
+  beginPhrase(score,patch,origin,beat){
+    if(!score.groove)return;
+    this.groove??=new GrooveVoices(this,score.groove.style,patch);
+    this.groove.phrase(score.groove,origin,beat);
+  }
   fade(track,enabled,immediate=false){
     if(!this.ctx)return;
     const gain=this.bus(track).gain,now=this.ctx.currentTime;
@@ -161,7 +167,7 @@ class AudioEngine {
     const c=this.ctx, hz=440*2**((n.pitch-69)/12);
     const env=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
     const sources=[],nodes=[env,filter,pan];
-    filter.connect(env).connect(pan).connect(this.bus(n.track));
+    filter.connect(env).connect(pan).connect(this.input(n.track));
     let attack=.012,peak=.13,release=.12,sustain=.65;
     const tone=(type,freq,level,detune=0)=>{
       const oscillator=c.createOscillator(),gain=c.createGain();
@@ -266,6 +272,7 @@ class AudioEngine {
     }
   }
   setVaporMix(enabled,beat){
+    if(this.groove){this.groove.dispose();this.groove=null}
     this.echoTaps=null;
     if(this.chorusLfo){this.chorusLfo.stop();this.chorusLfo.disconnect();this.chorusLfo=null}
     for(const [bus,input] of this.vaporSends||[])bus.disconnect(input);
@@ -338,6 +345,10 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.01)}
   }
   event(patch,n,start,hold,knobs){
+    if(this.groove?.inputs.has(n.track)){
+      if(n.track==='chords')this.wet.gain.setTargetAtTime(knobs[2]*.0085,this.ctx.currentTime,.03);
+      return this.groove.play(n,start,hold,knobs);
+    }
     if(this.vapor && n.track==='lead')return this.vaporLead(n,start,hold);
     if(['tamb','shaker','air','answer','keys','swell','clav','organ','mallet','rim','accent'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
@@ -395,7 +406,7 @@ class AudioEngine {
       }
       sources.push(osc);
     }
-    const main=noise?sources[0]:sources[sources.length-1];main.connect(filter).connect(env).connect(this.bus(n.track));
+    const main=noise?sources[0]:sources[sources.length-1];main.connect(filter).connect(env).connect(this.input(n.track));
     env.gain.setValueAtTime(.0001,start);env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(length/3,attack));
     if(n.hit==='snare'&&n.tone==='house'){
       for(const offset of [.012,.025]){

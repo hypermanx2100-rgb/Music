@@ -101,3 +101,24 @@ for(const style of Object.keys(styles)){
   assert.ok(openings.size>=8&&tempos.size>=7);
 }
 console.log('Verified 128 cycles, style-specific harmony, bass roots, recurring hooks, cross-cycle handoffs and legacy scores.');
+
+for (const [style,seed,counts] of [['synthwave',781,[7,15,29.5]],['vaporwave',462983,[.75,16.75]]]) {
+  const score=arrange('D minor',8,seed,style,'Hook',7,{stage:0});
+  assert.deepEqual(Array.from(score.groove.windows,w=>w.start),counts);
+  assert.deepEqual(score,arrange('D minor',8,seed,style,'Hook',7,{stage:0}));
+  const rhythm=notes=>notes.filter(n=>['lead','drums','bass'].includes(n.track));
+  assert.deepEqual(rhythm(score),rhythm(arrange('D minor',8,seed,style,'Hook',6,{stage:0})));
+  for (const key of ['D minor','C major']) for (const length of [4,8,16]) for (let k=0;k<12;k++) {
+    for (const part of ['Hook','Bridge','Rest','Breakdown','Build']) {
+      const notes=arrange(key,length,k,style,part,7,{stage:2});
+      const lead=notes.filter(n=>n.track==='lead');
+      const replies=notes.filter(n=>n.color);
+      if (!['Hook','Bridge'].includes(part)) assert.equal(replies.length,0);
+      for (const n of replies) {
+        assert.ok(n.duration>0 && n.beat+n.duration<=length*4);
+        assert.ok(!lead.some(l=>n.beat<l.beat+l.duration && l.beat<n.beat+n.duration));
+      }
+    }
+  }
+}
+console.log('Verified repeatable pluck and cassette-key answers, lead rests and quiet sections.');

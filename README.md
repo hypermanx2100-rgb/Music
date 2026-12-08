@@ -34,6 +34,8 @@ The **Arp** plays separate chord-tone plucks. Loading a session with a saved swe
 
 French house combines four-on-the-floor kicks with offbeat chord and clav stabs. Drawbar organ, resonant mallets, rim clicks, clav and phrase accents expand the instrument palette. The accent voice can bend several pitches in parallel and introduce vibrato as they settle. The arrangement brings these parts in and out automatically while respecting the live mixer.
 
+New Synthwave grooves pair a wide brass pad with a saw pluck. In a hook or bridge, the arp can answer a rest in the lead. Vaporwave uses cassette-colored electric piano, sometimes re-striking the upper chord notes while the lower notes sustain. The groove seed recalls the same sound and answers on hold, reload and export. Sessions saved before these voices were introduced retain their original sound.
+
 New Vaporwave arrangements use a 64–84 BPM pocket, a lightly accented sixteenth-note shaker, extended electric-piano chords and a sustained lead with delayed vibrato. Filtered stereo reflections spread the keys and pad, while tempo-synced repeats answer the lead. The kick and bass feed the center of the mix.
 
 Velvet Tines uses three FM operator pairs for the sustained body, pickup harmonics and short hammer attack. Note velocity changes the balance of those components. In Vaporwave, a slow stereo chorus moves the upper instruments around a centered plucked bass. Aurora Drift spreads its detuned oscillators across the stereo field.

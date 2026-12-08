@@ -181,8 +181,14 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
   }
   let voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section,version) : notes;
   if(version>=6)voiced=styleGroove(voiced,styleId,seed,section,bars);
-  if(version>=3)return orchestrate(voiced,{key,bars,seed,styleId,section,song,version}).sort((a,b)=>a.beat-b.beat);
-  return notes.sort((a,b)=>a.beat-b.beat);
+  if(version>=3)voiced=orchestrate(voiced,{key,bars,seed,styleId,section,song,version});
+  voiced.sort((a,b)=>a.beat-b.beat);
+  if(version>=7 && (styleId==='synthwave'||styleId==='vaporwave')){
+    const windows=['Hook','Bridge'].includes(section)?answerPlan(voiced,styleId,seed,bars*4):[];
+    if(windows.length)voiced=voiceFeature(voiced,windows,styleId);
+    voiced.groove={style:styleId,seed,windows};
+  }
+  return voiced;
 }
 
 function styleGroove(notes,style,seed,section,bars){
@@ -380,4 +386,89 @@ function orchestrate(notes,{key,bars,seed,styleId,section,song,version}){
       bend:styleId==='house'?65:choice%2===0?-200:100,flutter:styleId==='house'?2:1});
   }
   return result;
+}
+
+// Choose one answer in a two-bar phrase only if the melody leaves a usable rest.
+// The selected groove and the register of its upper voices supply the pitches.
+function answerPlan(notes, style, seed, total) {
+  const vapor=style==='vaporwave';
+  const lead=notes.filter(n=>n.track==='lead');
+  const candidates=[];
+  for(let base=0;base<total;base+=4){
+    const end=base+4;
+    if(!notes.some(n=>n.track===(vapor?'chords':'arp') && n.beat>=base && n.beat<end))continue;
+    const active=lead.filter(n=>n.beat<end && n.beat+n.duration>base);
+    let pos=base;
+    const gaps=[];
+    for(const n of active){
+      if(n.beat>pos)gaps.push([pos,n.beat]);
+      pos=Math.max(pos,n.beat+n.duration);
+    }
+    if(pos<end)gaps.push([pos,end]);
+    for(const [l,r] of gaps){
+      const latest=r-.07;
+      const start=Math.ceil((l+(l===base?0:.10))*4)/4;
+      const free=latest-start;
+      if(vapor){
+        // Let the chord land first. Give its upper notes a generous lead-free interval.
+        if(free<1.55)continue;
+        const s=Math.max(start,base+.75);
+        if(latest-s<1.55)continue;
+        candidates.push({bar:base/4,start:s,end:r,pocket:base,score:r-s});
+      }else{
+        if(l<=base || free<.9)continue;
+        candidates.push({bar:base/4,start,end:r,pocket:Math.max(base,start-.5),
+          score:free+(r===end?.50:0)});
+      }
+    }
+  }
+  const chosen=[];
+  for(let pair=0;pair<total/8;pair++){
+    const group=candidates.filter(w=>Math.floor(w.bar/2)===pair);
+    group.sort((a,b)=>Math.round((b.score-a.score)*1000)||(b.bar-a.bar));
+    const w=group.find(w=>!chosen.length||w.start-chosen.at(-1).start>=5.5);
+    if(w)chosen.push(w);
+  }
+  // Leave space for a plain two-bar phrase in a densely patterned hook.
+  if(chosen.length>=4)chosen.splice(1+cycleHash(seed,240)%2,1);
+  return chosen;
+}
+
+function voiceFeature(notes, windows, genre) {
+  const vapor=genre==='vaporwave',result=[];
+  const skip=new Set(),substitute=new Map(),extras=[];
+  for(const w of windows){
+    const base=4*w.bar;
+    const chord=notes.filter(n=>n.track==='chords' && n.beat>=base && n.beat<base+1)
+      .sort((a,b)=>a.pitch-b.pitch);
+    if(chord.length<3)continue;
+    if(vapor){
+      const a=chord.at(-2),b=chord.at(-1);
+      // The upper voicing gets played as a reply; the lower notes keep the harmony.
+      for(const n of [a,b])substitute.set(n,{...n,duration:Math.min(n.duration,Math.max(.26,w.start-n.beat-.30))});
+      const first=w.start+.25;
+      const second=first+.75;
+      extras.push({...a,beat:first,duration:.48,color:'tine'},
+                  {...b,beat:second,duration:Math.min(1.24,w.end-second-.08),color:'tine'});
+      if(w.end-w.start>2.8){
+        extras.push({...a,beat:w.end-.65,duration:.42,color:'tine',velocity:a.velocity*.85});
+      }
+    }else{
+      // Reuse the pluck's register; a rest and unequal note lengths define its rhythm.
+      for(const n of notes){
+        if(n.track==='arp'&&n.beat>=w.pocket&&n.beat<w.end)skip.add(n);
+        if(n.track==='answer'&&n.beat<w.end&&n.beat+n.duration>w.start)skip.add(n);
+      }
+      const length=w.end-w.start,long=length>=1.55;
+      const pattern=long?[[0,0,.32],[.5,2,.18],[1.25,1,.39]]:[[0,0,.16],[.25,2,.15],[.625,1,.25]];
+      for(const [offset,degree,hold] of pattern){
+        if(w.start+offset>=w.end-.08)continue;
+        const n=chord[degree%chord.length];
+        extras.push({track:'arp',pitch:n.pitch+12,beat:w.start+offset,
+                    duration:Math.min(hold,length-offset-.025),velocity:degree===2?.50:.46,color:'pluck'});
+      }
+    }
+  }
+  for(const n of notes)if(!skip.has(n))result.push(substitute.get(n)||n);
+  return result.concat(extras).sort((a,b)=>a.beat-b.beat);
 }

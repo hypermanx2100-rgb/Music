@@ -16,7 +16,7 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=6;
+const currentArrangementVersion=7;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
 let requestStyle=null;
 let song=null,arrangementVersion=currentArrangementVersion,mix=defaultMix('synthwave'),held=null,section='Hook',sectionIndex=0;
@@ -33,6 +33,7 @@ function mixer(){
     button.setAttribute('aria-label',instruments[track].name+' instrument');
     const title=document.createElement('b');title.textContent=instruments[track].name;
     const sound=document.createElement('small');sound.textContent=instruments[track].sound;
+    if(arrangementVersion>=7 && track==='arp' && styleId==='synthwave')sound.textContent='Saw pluck';
     button.append(title,sound);
     button.onclick=()=>{mix[track]=!mix[track];button.setAttribute('aria-pressed',mix[track]);audio.fade(track,mix[track]);drawRoll()};
     $('pads').append(button);
@@ -179,7 +180,7 @@ async function start(){
     let current={notes:score,cursor:0},next=null;
     while(current.cursor<score.length&&(score[current.cursor].beat+score[current.cursor].duration)*seconds<=position)current.cursor++;
     origin=audio.ctx.currentTime+.04-position;playing=true;generateLabel();
-    invalidateQueue=()=>{if(next?.cursor)return false;next=null;return true};
+    invalidateQueue=()=>{if(next?.started)return false;next=null;return true};
     let lastScheduledAt=-Infinity;
     requestStyle=id=>{
       pendingStyle=id===styleId?null:id;
@@ -192,6 +193,10 @@ async function start(){
       paintStyles();
     };
     function schedulePart(part,base,now,beatSeconds){
+      if(!part.started && base<Math.min(now+.16,styleAt)){
+        audio.beginPhrase(part.notes,p,base,beatSeconds);
+        part.started=true;
+      }
       while(part.cursor<part.notes.length && base+part.notes[part.cursor].beat*beatSeconds<Math.min(now+.16,styleAt-.00001)){
         const n=part.notes[part.cursor++],when=base+n.beat*beatSeconds,actual=Math.max(now+.002,when);
         const hold=when+n.duration*beatSeconds-actual;
@@ -281,7 +286,20 @@ $('reset').onclick=()=>{knobs=[...patch().knobs];paintKnobs();notify('Patch cont
 $('audition').onclick=async()=>{
  $('recordedAudio').pause();stop();const request=token,p=patch();
  const tone=score.find(n=>n.track==='chords')||{pitch:62},notes=[{pitch:tone.pitch,velocity:.75}];
- try{await audio.prepare(p,notes);if(request!==token)return;audio.sound(p,notes[0],audio.ctx.currentTime+.02,1.45,knobs);$('audition').innerHTML='<i>'+icon('wave')+'</i>Playing';auditionTimer=setTimeout(()=>$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition',2200)}
+ try{
+   await audio.prepare(p,notes);if(request!==token)return;
+   const when=audio.ctx.currentTime+.02;
+   if(score.groove && patchIndex===styles[styleId].patch){
+     const beat=60/bpm();
+     audio.setVaporMix(styleId==='vaporwave',beat);
+     audio.beginPhrase(score,p,when,beat);audio.fade('chords',true,true);
+     audio.event(p,{...notes[0],track:'chords'},when,1.45,knobs);
+   }else audio.sound(p,notes[0],when,1.45,knobs);
+   $('audition').innerHTML='<i>'+icon('wave')+'</i>Playing';
+   auditionTimer=setTimeout(()=>{
+     audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';
+   },2700);
+ }
  catch{if(request===token)notify('This instrument could not load. Try again.')}
 };
 $('key').onchange=$('length').onchange=refreshScore;$('bpm').onchange=()=>{tempoHome=bpm();$('bpm').value=tempoHome;$('drift').checked=false;refreshScore()};
