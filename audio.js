@@ -70,7 +70,7 @@ class AudioEngine {
     pan.pan.value=Math.sin(note.pitch*1.7)*.32;
     filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.bus(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
     this.wet.gain.setTargetAtTime(space*.85,c.currentTime,.03);
-    const peak=note.velocity*(patch.program===undefined?.115:.85);
+    const peak=note.velocity*(patch.program===undefined?.115:.85)*(this.vapor&&fm?1.5:1);
     envelope.gain.setValueAtTime(.0001,start);
     envelope.gain.exponentialRampToValueAtTime(peak,start+Math.min(attack,hold/2));
     envelope.gain.exponentialRampToValueAtTime(peak*(fm?.25:.82),start+hold);
@@ -84,8 +84,8 @@ class AudioEngine {
       src.connect(filter);sources.push(src,vibrato);nodes.push(depth);
     }else if(fm){
       const carrier=oscillator(hz),mod=oscillator(hz*2.002),index=c.createGain();
-      index.gain.setValueAtTime(hz*(.4+bright*2)*note.velocity,start);
-      index.gain.exponentialRampToValueAtTime(.1,start+hold+tail);
+      index.gain.setValueAtTime(hz*(this.vapor?1.8+bright*4:.4+bright*2)*note.velocity,start);
+      index.gain.exponentialRampToValueAtTime(this.vapor?hz*.16:.1,start+hold+tail);
       mod.connect(index).connect(carrier.frequency);
       const trem=oscillator(4.4),amount=c.createGain(),vca=c.createGain();
       amount.gain.value=motion*.42;trem.connect(amount).connect(vca.gain);carrier.connect(vca).connect(filter);
@@ -106,7 +106,7 @@ class AudioEngine {
     if(!this.buses.has(track)){
       const gain=this.ctx.createGain();
       gain.connect(this.dry);
-      if(['chords','lead','bells','arp','keys','answer','air','swell','sweep','organ','mallet','accent'].includes(track))gain.connect(this.convolver);
+      if(['chords','lead','bells','arp','keys','answer','air','swell','organ','mallet','accent'].includes(track))gain.connect(this.convolver);
       this.buses.set(track,gain);
     }
     return this.buses.get(track);
@@ -193,7 +193,7 @@ class AudioEngine {
         break;
       case 'shaker':
         noise();filter.type='bandpass';filter.frequency.value=n.velocity>.5?7300:5600;
-        filter.Q.value=.95;pan.pan.value=-.42;attack=.018;hold=.037;release=.047;peak=.43;sustain=.65;
+        filter.Q.value=.95;pan.pan.value=-.42;attack=.018;hold=.037;release=.047;peak=this.vapor?.68:.43;sustain=.65;
         break;
       case 'keys':
         tone('sine',hz,1);tone('sine',hz*1.002,.46);
@@ -207,8 +207,8 @@ class AudioEngine {
       case 'air':
         tone('sawtooth',hz,.48,-6);tone('sawtooth',hz,.48,6);
         filter.frequency.setValueAtTime(550,start);
-        filter.frequency.exponentialRampToValueAtTime(1600,start+hold*.7);
-        pan.pan.value=n.velocity<.4?.48:-.45;attack=Math.min(.8,hold*.45);release=.45;peak=.14;
+        filter.frequency.exponentialRampToValueAtTime(this.vapor?3200:1600,start+hold*.7);
+        pan.pan.value=n.velocity<.4?.48:-.45;attack=Math.min(.8,hold*.45);release=.45;peak=this.vapor?.21:.14;
         break;
       case 'answer':
         tone('triangle',hz,1);filter.frequency.value=2700;
@@ -231,34 +231,72 @@ class AudioEngine {
     sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...sources,...nodes])node.disconnect()};
     for(const source of sources){source.start(start);source.stop(end+.01)}
   }
-  sweep(note,start,hold,elapsed){
-    const c=this.ctx, oscillator=c.createOscillator(), envelope=c.createGain();
-    oscillator.type='triangle';
-    const secondsPerBeat=(hold+elapsed)/note.duration;
-    const offset=elapsed/secondsPerBeat,points=note.contour;
-    const frequency=pitch=>440*2**((pitch-69)/12);
-    // Exponential frequency ramps move at a constant speed in musical pitch.
-    // Resume partway along the active ramp without replaying its first note.
-    let next=1;
-    while(next<points.length-1 && points[next].beat<=offset)next++;
-    const left=points[next-1],right=points[next];
-    const fraction=(offset-left.beat)/(right.beat-left.beat);
-    oscillator.frequency.setValueAtTime(frequency(left.pitch+(right.pitch-left.pitch)*fraction),start);
-    for(const target of points.slice(next)){
-      oscillator.frequency.exponentialRampToValueAtTime(frequency(target.pitch),start+target.beat*secondsPerBeat-elapsed);
+  setVaporMix(enabled,beat){
+    for(const [bus,input] of this.vaporSends||[])bus.disconnect(input);
+    for(const [bus,eq] of this.vaporEQ||[]){
+      bus.disconnect(eq);bus.connect(this.dry);
     }
-    const end=start+hold,peak=.16*note.velocity;
-    envelope.gain.setValueAtTime(.0001,start);
-    envelope.gain.exponentialRampToValueAtTime(peak,start+Math.min(.025,hold*.4));
-    envelope.gain.setValueAtTime(peak,end);
-    envelope.gain.exponentialRampToValueAtTime(.0001,end+.035);
-    oscillator.connect(envelope).connect(this.bus('sweep'));
-    const voice={sources:[oscillator],envelope};this.voices.add(voice);
-    oscillator.onended=()=>{this.voices.delete(voice);oscillator.disconnect();envelope.disconnect()};
-    oscillator.start(start);oscillator.stop(end+.04);
+    this.vaporEQ=[];
+    for(const node of this.vaporNodes||[])node.disconnect();
+    this.vaporSends=[];this.vaporNodes=[];this.vapor=enabled;
+    if(!enabled)return;
+    const c=this.ctx;
+    // Keep kick and bass centered. Early reflections spread the chord bed;
+    // two quieter, darker repeats answer the lead in the gaps between notes.
+    const reflections=c.createBiquadFilter(),echo=c.createBiquadFilter();
+    reflections.type='highpass';reflections.frequency.value=240;
+    echo.type='highpass';echo.frequency.value=390;
+    const tap=(input,seconds,side,level,cutoff)=>{
+      const delay=c.createDelay(2),gain=c.createGain(),pan=c.createStereoPanner(),filter=c.createBiquadFilter();
+      delay.delayTime.value=seconds;gain.gain.value=level;pan.pan.value=side;filter.frequency.value=cutoff;
+      input.connect(delay).connect(filter).connect(gain).connect(pan).connect(this.dry);
+      this.vaporNodes.push(delay,gain,pan,filter);
+    };
+    tap(reflections,.016,-.95,.64,5400);
+    tap(reflections,.029,.95,.56,4700);
+    tap(echo,beat*.375,-.78,.40,3900);
+    tap(echo,beat*.75,.85,.25,2800);
+    this.vaporNodes.push(reflections,echo);
+    for(const track of ['chords','keys','organ','air','lead']){
+      const bus=this.bus(track),body=c.createBiquadFilter(),presence=c.createBiquadFilter();
+      body.type='peaking';body.frequency.value=340;body.Q.value=.8;body.gain.value=-3.7;
+      presence.type='peaking';presence.frequency.value=1450;presence.Q.value=.72;presence.gain.value=4.8;
+      bus.disconnect(this.dry);bus.connect(body).connect(presence).connect(this.dry);
+      this.vaporEQ.push([bus,body]);this.vaporNodes.push(body,presence);
+    }
+    for(const track of ['keys','air','chords','lead','bells','mallet']){
+      const bus=this.bus(track),input=['lead','bells','mallet'].includes(track)?echo:reflections;
+      bus.connect(input);this.vaporSends.push([bus,input]);
+    }
   }
-  event(patch,n,start,hold,knobs,elapsed=0){
-    if(n.track==='sweep')return this.sweep(n,start,hold,elapsed);
+  vaporLead(n,start,hold){
+    const c=this.ctx,hz=440*2**((n.pitch-69)/12),end=start+hold+.24;
+    const core=c.createOscillator(),reed=c.createOscillator(),reedGain=c.createGain();
+    const octave=c.createOscillator(),octaveGain=c.createGain();
+    octave.type='sine';octave.frequency.value=hz*2;octaveGain.gain.value=.47;
+    const filter=c.createBiquadFilter(),envelope=c.createGain(),pan=c.createStereoPanner();
+    core.type='triangle';reed.type='sawtooth';reedGain.gain.value=.46;
+    core.frequency.value=hz;reed.frequency.value=hz;reed.detune.value=-3;
+    const vibrato=c.createOscillator(),depth=c.createGain();
+    vibrato.frequency.value=4.7;depth.gain.setValueAtTime(0,start);
+    depth.gain.linearRampToValueAtTime(8,start+hold*.82);
+    vibrato.connect(depth);depth.connect(core.detune);depth.connect(reed.detune);depth.connect(octave.detune);
+    filter.Q.value=1.1;filter.frequency.setValueAtTime(1150,start);
+    filter.frequency.exponentialRampToValueAtTime(3600,start+Math.min(.09,hold*.5));
+    filter.frequency.exponentialRampToValueAtTime(2350,start+hold);
+    envelope.gain.setValueAtTime(.0001,start);
+    envelope.gain.exponentialRampToValueAtTime(.29*n.velocity,start+Math.min(.032,hold*.45));
+    envelope.gain.exponentialRampToValueAtTime(.20*n.velocity,start+hold);
+    envelope.gain.exponentialRampToValueAtTime(.0001,end);
+    pan.pan.value=-.10;octave.connect(octaveGain).connect(filter);core.connect(filter);reed.connect(reedGain).connect(filter);
+    filter.connect(envelope).connect(pan).connect(this.bus('lead'));
+    const sources=[core,reed,octave,vibrato],voice={sources,envelope};
+    this.voices.add(voice);
+    core.onended=()=>{this.voices.delete(voice);for(const node of [...sources,reedGain,octaveGain,depth,filter,envelope,pan])node.disconnect()};
+    for(const source of sources){source.start(start);source.stop(end+.01)}
+  }
+  event(patch,n,start,hold,knobs){
+    if(this.vapor && n.track==='lead')return this.vaporLead(n,start,hold);
     if(['tamb','shaker','air','answer','keys','swell','clav','organ','mallet','rim','accent'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
     const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();
@@ -274,7 +312,7 @@ class AudioEngine {
       const osc=c.createOscillator();osc.type=n.track==='bass'?'triangle':n.track==='arp'?'square':'sine';
       osc.frequency.value=hz;filter.frequency.value=n.track==='bass'?620:n.track==='arp'?1850:6400;
       peak=n.track==='bass'?.42:n.track==='arp'?.09:.16;
-      if(n.hit==='kick'){length=.23;attack=.002;peak=.72;osc.frequency.setValueAtTime(147,start);osc.frequency.exponentialRampToValueAtTime(43,start+.12)}
+      if(n.hit==='kick'){length=this.vapor?.18:.23;attack=.002;peak=this.vapor?.61:.72;osc.frequency.setValueAtTime(147,start);osc.frequency.exponentialRampToValueAtTime(43,start+.12)}
       if(n.track==='lead'||n.track==='bells'){
         const mod=c.createOscillator(),depth=c.createGain();mod.frequency.value=hz*(n.track==='bells'?2.71:2);
         depth.gain.setValueAtTime(hz*(n.track==='bells'?1.8:.44),start);depth.gain.exponentialRampToValueAtTime(.02,start+length);
@@ -290,5 +328,5 @@ class AudioEngine {
     main.onended=()=>{this.voices.delete(voice);for(const node of [...sources,filter,env])node.disconnect()};
     for(const src of sources){src.start(start);src.stop(start+length+.01)}
   }
-  silence(){if(!this.ctx)return;for(const v of this.voices){const t=this.ctx.currentTime;v.envelope.gain.cancelScheduledValues(t);v.envelope.gain.setTargetAtTime(.0001,t,.008);for(const s of v.sources){try{s.stop(t+.04)}catch{}}}}
+  silence(){if(!this.ctx)return;this.setVaporMix(false,0);for(const v of this.voices){const t=this.ctx.currentTime;v.envelope.gain.cancelScheduledValues(t);v.envelope.gain.setTargetAtTime(.0001,t,.008);for(const s of v.sources){try{s.stop(t+.04)}catch{}}}}
 }

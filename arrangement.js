@@ -1,6 +1,6 @@
 const styles = {
   synthwave: {name:'Synthwave', bpm:104, patch:0, bass:[0,.5,1,1.5,2,2.5,3,3.5], kicks:[0,2], snares:[1,3], hat:.5},
-  vaporwave: {name:'Vaporwave', bpm:72, patch:1, bass:[0,2.75], kicks:[0,2.75], snares:[2], hat:1},
+  vaporwave: {name:'Vaporwave', bpm:75, patch:1, bass:[0,2.75], kicks:[0,2.75], snares:[2], hat:1},
   house: {name:'French house', bpm:122, patch:1, bass:[0,.75,1.5,2.5,3.25], kicks:[0,1,2,3], snares:[1,3], hat:.5},
   liquid: {name:'Liquid D&B', bpm:172, patch:1, bass:[0,1.75,2.5], kicks:[0,1.75,2.5], snares:[1,3], hat:.5}
 };
@@ -9,15 +9,20 @@ const instruments = {
   organ:{name:'Organ',sound:'Drawbars'}, mallet:{name:'Mallets',sound:'Resonant bars'}, rim:{name:'Rim clicks',sound:'Wood & shell'},
   drums:{name:'Drums',sound:'Drum kit'}, bass:{name:'Bass',sound:'Sub bass'},
   chords:{name:'Chords',sound:'Active patch'}, lead:{name:'Lead',sound:'Glass lead'},
-  sweep:{name:'Sweeping arp',sound:'Legato glide'},
   arp:{name:'Arp',sound:'Square pluck'}, bells:{name:'Bells',sound:'FM chimes'},
   tamb:{name:'Tambourine',sound:'Metal jingles'}, shaker:{name:'Shaker',sound:'Soft grains'},
   keys:{name:'Soft keys',sound:'Felt piano'}, air:{name:'Air pad',sound:'Stereo saws'},
   answer:{name:'Echo line',sound:'Triangle synth'}, swell:{name:'Swell',sound:'Noise wash'}
 };
+function restoreMix(saved){
+  if(!saved)return {chords:true};
+  const {sweep,...mix}=saved;
+  if(sweep!==undefined)mix.arp=Boolean(sweep||mix.arp);
+  return mix;
+}
 function defaultMix(style){
   const colors={
-    synthwave:['sweep','tamb','air','answer','accent','organ','clav'],
+    synthwave:['arp','tamb','air','answer','accent','organ','clav'],
     vaporwave:['keys','air','shaker','bells','accent','mallet','organ'],
     liquid:['tamb','shaker','keys','swell','accent','mallet','rim'],
     house:['clav','organ','tamb','shaker','accent','rim','air']
@@ -71,21 +76,13 @@ function layerBar(add, {style,section,bar,bars,seed,chord,version}){
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
   const tune=makeScore(key,bars,seed);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
-  const style=styles[styleId],notes=[],contour=[];
+  const style=styles[styleId],notes=[];
   function add(track,beat,pitch,duration,velocity,hit){
     notes.push({track,beat,pitch,duration,velocity,hit});
   }
   for(let i=0;i<bars;i++){
     const base=4*i, bar=tune.filter(n=>n.beat>=base&&n.beat<base+4);
     const chord=bar.filter(n=>n.velocity<.6),melody=bar.filter(n=>n.velocity>=.6);
-    // Carry one pitch contour across the phrase, including changes of harmony.
-    const steps=styleId==='liquid'||section==='Breakdown'?2:4;
-    for(let j=0;j<steps;j++){
-      const phase=(i*steps+j)%(steps*2);
-      const degree=phase<=steps?phase:steps*2-phase;
-      const pitch=chord[degree%3].pitch+12+12*Math.floor(degree/3);
-      contour.push({beat:base+4*j/steps,pitch});
-    }
     for(const n of chord){
       const stabs=version>=2 && styleId==='liquid' && section!=='Breakdown';
       if(styleId==='house'){
@@ -123,10 +120,48 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     if(version===1)for(let b=0,j=0;b<4;b+=arpStep,j++)add('arp',base+b,chord[j%3].pitch+12,.27,.52);
     for(const b of [0,2.5])add('bells',base+b,chord[(i+Math.floor(b))%3].pitch+24,.75,.4);
   }
-  contour.push({beat:bars*4,pitch:contour[0].pitch});
-  notes.push({track:'sweep',beat:0,pitch:contour[0].pitch,duration:bars*4,velocity:.68,contour});
-  if(version>=3)return orchestrate(notes,{key,bars,seed,styleId,section,song}).sort((a,b)=>a.beat-b.beat);
+  const voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section) : notes;
+  if(version>=3)return orchestrate(voiced,{key,bars,seed,styleId,section,song,version}).sort((a,b)=>a.beat-b.beat);
   return notes.sort((a,b)=>a.beat-b.beat);
+}
+
+// A slow harmonic bed, a foreground phrase, and a quieter sixteenth-note pulse.
+function vaporPhrase(notes,key,bars,seed,section){
+  const [tonic,major]=keyList[key];
+  const scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
+  const replaced=new Set(['chords','lead','bass','shaker']);
+  const phrase=notes.filter(n=>!replaced.has(n.track));
+  const highLine=cycleHash(seed,881)%3;
+  for(let bar=0;bar<bars;bar++){
+    const base=bar*4;
+    const triad=notes.filter(n=>n.track==='chords'&&Math.floor(n.beat/4)===bar);
+    const root=triad[0].pitch,degree=scale.indexOf((root-tonic+120)%12);
+    const tone=step=>root+scale[(degree+step)%7]-scale[degree]+12*Math.floor((degree+step)/7);
+    const add=(track,beat,pitch,duration,velocity)=>phrase.push({track,beat:base+beat,pitch,duration,velocity});
+    // Open the voicing above a separately articulated bass root.
+    [2,4,6,8].forEach((step,j)=>add('chords',.018*j,tone(step),3.70-j*.04,.55-j*.035));
+    const bass=root>=54?root-24:root-12;
+    add('bass',0,bass,section==='Breakdown'?3.4:1.52,.70);
+    if(section!=='Breakdown'){
+      add('bass',1.75,bass,.62,.54);
+      add('bass',2.75,bass+(bar%2===1?7:0),.93,.64);
+    }
+    // A sustained call leaves space for a higher, shorter answer on the next bar.
+    if(bar%2===0){
+      add('lead',.5,tone(7+highLine),1.35,.68);
+      add('lead',2.25,tone(6+highLine),1.35,.59);
+    }else if(section!=='Breakdown'){
+      add('lead',1.25,tone(4+highLine),.55,.54);
+      add('lead',2,tone(6+highLine),bar%4===3?1.7:.98,.66);
+    }
+    const stride=section==='Breakdown'?2:1;
+    for(let j=0;j<16;j+=stride){
+      if(j%4===3 && (bar+j)%3===0)continue;
+      const late=j%2?.012:0;
+      add('shaker',j/4+late,70,.1,[.56,.24,.43,.28][j%4]);
+    }
+  }
+  return phrase;
 }
 
 // Each cycle keeps one melodic seed. Section order, orchestration, and the next
@@ -153,9 +188,9 @@ function buildMethod(seed,song){
   const method=cycleHash(seed,47)%3;
   return method===song?.lastBuild?(method+1)%3:method;
 }
-function orchestrate(notes,{key,bars,seed,styleId,section,song}){
+function orchestrate(notes,{key,bars,seed,styleId,section,song,version}){
   const total=bars*4,stage=song?.stage||0,choice=cycleHash(seed,stage+101);
-  const anchor=section==='Intro'&&song?.voice?song.voice:cycleVoice(styleId,seed),strong=new Set(['drums','bass','lead','sweep','arp','tamb','rim']);
+  const anchor=section==='Intro'&&song?.voice?song.voice:cycleVoice(styleId,seed),strong=new Set(['drums','bass','lead','arp','tamb','rim']);
   const entrance=['chords',styleId==='house'?'organ':'air',styleId==='liquid'?'shaker':'bass'][choice%3];
   const opening=section==='Intro',resting=section==='Rest',building=section==='Build';
   const method=buildMethod(seed,song);
@@ -163,20 +198,21 @@ function orchestrate(notes,{key,bars,seed,styleId,section,song}){
   const result=notes.filter(n=>{
     const progress=n.beat/total;
     if(opening){
+      if(version>=4&&styleId==='vaporwave'&&(n.track==='bass'||n.hit==='kick'))return progress>=.75;
       if(n.track===anchor)return progress>=.18;
       if(n.track===entrance)return progress>=.16;
-      if(strong.has(n.track))return progress>=.55+(choice%3)*.1 && !['sweep','lead'].includes(n.track);
+      if(strong.has(n.track))return progress>=.55+(choice%3)*.1 && n.track!=='lead';
       return progress>=.34;
     }
-    if(resting)return progress<restPoint && !['sweep','arp'].includes(n.track) && (!strong.has(n.track)||progress<.24);
+    if(resting)return progress<restPoint && n.track!=='arp' && (!strong.has(n.track)||progress<.24);
     if(building){
       if(n.track===anchor)return true;
       if(method===1 && n.track==='drums')return progress<.45||progress>.85;
       if(method===2 && ['lead','bass'].includes(n.track))return progress>.77;
       return progress>=(strong.has(n.track)?.30:0) && (n.track!=='lead'||progress>.7);
     }
-    if(section==='Breakdown')return !['sweep','rim','clav','lead','arp'].includes(n.track);
-    if(section==='Bridge')return !['sweep','organ','tamb'].includes(n.track);
+    if(section==='Breakdown')return !['rim','clav','lead','arp'].includes(n.track);
+    if(section==='Bridge')return !['organ','tamb'].includes(n.track);
     if(section==='Hook' && stage>1 && progress<.34){
       // Rotate the supporting color on a return while the lead keeps its hook.
       const restingColor=['organ','answer','arp','shaker','rim'][choice%5];
