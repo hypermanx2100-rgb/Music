@@ -122,3 +122,37 @@ for (const [style,seed,counts] of [['synthwave',781,[7,15,29.5]],['vaporwave',46
   }
 }
 console.log('Verified repeatable pluck and cassette-key answers, lead rests and quiet sections.');
+
+const ambience=['choir','strings','surface'];
+for(const style of Object.keys(styles)){
+  for(const track of ambience){
+    assert.equal(Boolean(defaultMix(style,8)[track]),style==='vaporwave');
+    assert.ok(!defaultMix(style,7)[track]);
+  }
+  if(style!=='vaporwave'){
+    assert.deepEqual(arrange('D minor',8,27,style,'Hook',8),arrange('D minor',8,27,style,'Hook',7));
+  }
+}
+for(const key of Object.keys(vm.runInContext('keyList',context)))for(let seed=0;seed<16;seed++){
+  for(const section of ['Hook','Rest','Build','Bridge','Breakdown']){
+    const notes=arrange(key,8,seed,'vaporwave',section,8);
+    const choir=notes.filter(n=>n.track==='choir'),surface=notes.filter(n=>n.track==='surface');
+    assert.deepEqual(notes,arrange(key,8,seed,'vaporwave',section,8));
+    assert.ok(notes.groove.hall && surface.length===1 && surface[0].duration===32);
+    assert.ok(choir.some(n=>n.duration>4));
+    const chords=arrange(key,8,seed,'vaporwave','Hook',6).filter(n=>n.track==='chords');
+    for(let bar=0;bar<8;bar++){
+      const at=4*bar,voices=choir.filter(n=>n.beat<=at && at<n.beat+n.duration);
+      assert.equal(voices.length,3);
+      const classes=chords.filter(n=>Math.floor(n.beat/4)===bar).map(n=>n.pitch%12);
+      assert.ok(voices.every(n=>classes.includes(n.pitch%12)));
+      for(const n of voices.filter(n=>n.beat===at))
+        assert.ok(!choir.some(old=>old.pitch===n.pitch && old.beat+old.duration===at));
+    }
+    const melody=notes.filter(n=>n.track==='lead');
+    for(const n of notes.filter(n=>n.track==='strings'))
+      assert.ok(!melody.some(m=>n.beat<m.beat+m.duration && m.beat<n.beat+n.duration));
+    assert.ok(notes.every(n=>n.duration>0&&n.beat>=0&&n.beat+n.duration<32.00001));
+  }
+}
+console.log('Verified held chord tones, string answers, record surface and versioned mixes.');

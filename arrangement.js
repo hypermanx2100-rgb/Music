@@ -12,7 +12,10 @@ const instruments = {
   arp:{name:'Arp',sound:'Square pluck'}, bells:{name:'Bells',sound:'FM chimes'},
   tamb:{name:'Tambourine',sound:'Metal jingles'}, shaker:{name:'Shaker',sound:'Soft grains'},
   keys:{name:'Soft keys',sound:'Felt piano'}, air:{name:'Air pad',sound:'Stereo saws'},
-  answer:{name:'Echo line',sound:'Triangle synth'}, swell:{name:'Swell',sound:'Noise wash'}
+  answer:{name:'Echo line',sound:'Triangle synth'}, swell:{name:'Swell',sound:'Noise wash'},
+  choir:{name:'Choir pad',sound:'Held vowel chords',style:'vaporwave'},
+  strings:{name:'Bowed strings',sound:'Soft string swells',style:'vaporwave'},
+  surface:{name:'Record surface',sound:'Vinyl air & ticks',style:'vaporwave'}
 };
 const grooves={
   synthwave:{range:[92,116],parts:['bass','arp','chords','drums','lead','air','answer','accent']},
@@ -37,6 +40,8 @@ function restoreMix(saved){
   return mix;
 }
 function defaultMix(style,version=6){
+  if(style==='vaporwave'&&version>=8)
+    return Object.fromEntries([...grooves.vaporwave.parts,'choir','strings','surface'].map(part=>[part,true]));
   if(version>=6)return Object.fromEntries(grooves[style].parts.map(part=>[part,true]));
   const colors={
     synthwave:['arp','tamb','air','answer','accent','organ','clav'],
@@ -180,15 +185,87 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     for(const b of [0,2.5])add('bells',base+b,chord[(i+Math.floor(b))%3].pitch+24,.75,.4);
   }
   let voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section,version) : notes;
+  const ambient=styleId==='vaporwave'&&version>=8;
+  const harmony=ambient?voiced.filter(n=>n.track==='chords'):null;
   if(version>=6)voiced=styleGroove(voiced,styleId,seed,section,bars);
   if(version>=3)voiced=orchestrate(voiced,{key,bars,seed,styleId,section,song,version});
+  if(ambient)voiced=vaporRoomParts(voiced,harmony,bars,seed,section,song);
   voiced.sort((a,b)=>a.beat-b.beat);
   if(version>=7 && (styleId==='synthwave'||styleId==='vaporwave')){
     const windows=['Hook','Bridge'].includes(section)?answerPlan(voiced,styleId,seed,bars*4):[];
     if(windows.length)voiced=voiceFeature(voiced,windows,styleId);
     voiced.groove={style:styleId,seed,windows};
+    if(ambient)voiced.groove.hall=true;
   }
   return voiced;
+}
+
+// Keep three singers in a middle register. Reuse the exact pitch of a shared
+// chord tone when possible, then minimize the distance the other voices move.
+function choirVoicing(chord,previous){
+  const classes=new Set(chord.map(n=>n.pitch%12)),pitches=[];
+  for(let p=52;p<=74;p++)if(classes.has(p%12))pitches.push(p);
+  const center=[55,62,69];
+  let best,cost=Infinity;
+  for(const low of pitches)for(const mid of pitches)for(const high of pitches){
+    if(mid-low<3||high-mid<3||high-low>18)continue;
+    const triad=[low,mid,high];
+    if(new Set(triad.map(p=>p%12)).size!==3)continue;
+    const distance=triad.reduce((sum,p,i)=>sum+.28*Math.abs(p-center[i])+
+      (previous?Math.abs(p-previous[i])-(previous.includes(p)?7:0):0),0);
+    if(distance<cost){cost=distance;best=triad}
+  }
+  return best;
+}
+
+function vaporRoomParts(notes,harmony,bars,seed,section,song){
+  const stage=song?.stage||0;
+  const pocket=bar=>cycleHash(seed,2139+Math.floor(bar/4)*13+stage)%4;
+  const phrase=notes.filter(n=>{
+    const bar=Math.floor(n.beat/4),place=bar%4,open=pocket(bar);
+    if(n.track==='air')return place===(open+2)%4;
+    if(place!==open)return true;
+    if(n.track==='shaker'||n.hit==='hat')return false;
+    return n.track!=='bass'||n.beat%4===0;
+  });
+  let previous,held=new Map(),answer;
+  for(let bar=0;bar<bars;bar++){
+    const beat=bar*4,chord=harmony.filter(n=>Math.floor(n.beat/4)===bar);
+    const pitches=choirVoicing(chord,previous),next=new Map();
+    for(const [i,pitch] of pitches.entries()){
+      let note=held.get(pitch);
+      if(note)note.duration+=4;
+      else{
+        note={track:'choir',beat,pitch,duration:4,velocity:[.61,.53,.46][i]};
+        phrase.push(note);
+      }
+      next.set(pitch,note);
+    }
+    held=next;previous=pitches;
+    // Choose one bow stroke per pair of bars. A seeded preference breaks ties
+    // where both bars offer space. Leave the rest section to the choir.
+    if(section!=='Rest'){
+      const lead=phrase.filter(n=>n.track==='lead'&&n.beat>=beat&&n.beat<beat+4)
+        .sort((a,b)=>a.beat-b.beat);
+      const preference=bar%2===cycleHash(seed,3171+Math.floor(bar/2))%2?.35:0;
+      let pos=beat+.12;
+      for(const entry of [...lead,{beat:beat+3.96,duration:0}]){
+        const length=entry.beat-pos;
+        if(length>1.05&&(!answer||length+preference>answer.weight)){
+          answer={weight:length+preference,note:{track:'strings',beat:pos,duration:Math.min(2.95,length),
+            pitch:pitches[2]+(pitches[2]<65?12:0),velocity:.58}};
+        }
+        pos=Math.max(pos,entry.beat+entry.duration+.12);
+      }
+      if(bar%2===1||bar===bars-1){
+        if(answer)phrase.push(answer.note);
+        answer=null;
+      }
+    }
+  }
+  phrase.push({track:'surface',beat:0,pitch:60,duration:bars*4,velocity:.68,
+    offset:cycleHash(seed,3119)/4294967296});
+  return phrase;
 }
 
 function styleGroove(notes,style,seed,section,bars){

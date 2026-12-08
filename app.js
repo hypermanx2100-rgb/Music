@@ -16,15 +16,20 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=7;
+const currentArrangementVersion=8;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
 let requestStyle=null;
-let song=null,arrangementVersion=currentArrangementVersion,mix=defaultMix('synthwave'),held=null,section='Hook',sectionIndex=0;
+let song=null,arrangementVersion=currentArrangementVersion,mix=defaultMix('synthwave',currentArrangementVersion),held=null,section='Hook',sectionIndex=0;
 let queuedSeed=null,chordNames=[],displayedBar=-1;
 let invalidateQueue=()=>true;
 $('bpm').value=tempoHome;
 const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const notesFor=(phraseSeed,part,context=song)=>arrange($('key').value,+$('length').value,phraseSeed,styleId,part,arrangementVersion,context);
+function canAddInstrument(track){
+  if(Object.hasOwn(mix,track)||styleId==='classic')return false;
+  if(instruments[track].style)return arrangementVersion>=8&&styleId===instruments[track].style;
+  return arrangementVersion>=3||!['accent','organ','rim','mallet','clav'].includes(track);
+}
 function mixer(){
   $('pads').replaceChildren();
   for(const [track,enabled] of Object.entries(mix)){
@@ -38,7 +43,7 @@ function mixer(){
     button.onclick=()=>{mix[track]=!mix[track];button.setAttribute('aria-pressed',mix[track]);audio.fade(track,mix[track]);drawRoll()};
     $('pads').append(button);
   }
-  $('addInstrument').disabled=styleId==='classic'||Object.keys(mix).length===Object.keys(instruments).length-(arrangementVersion<3?5:0);
+  $('addInstrument').disabled=!Object.keys(instruments).some(canAddInstrument);
 }
 function holdUI(){
   $('drift').disabled=$('mode').value!=='endless'||Boolean(held)||arrangementVersion<6;
@@ -112,12 +117,12 @@ function drawRoll(){
  ctx.font='9px monospace';ctx.textBaseline='top';
  for(let i=0;i<total;i++){const x=i*w/total;ctx.fillStyle=i%4===0?'#39343f':'#27242c';ctx.fillRect(x,0,1,h);if(i%4===0&&(w/bars>36||i%8===0)){ctx.fillStyle='#8d849b';ctx.fillText(String(i/4+1).padStart(2,'0'),x+5,4)}}
  for(let y=22;y<h;y+=10){ctx.fillStyle='#24212b';ctx.fillRect(0,y,w,1)}
- const active=score.filter(n=>mix[n.track]);
+ const active=score.filter(n=>mix[n.track]&&n.track!=='surface');
  const pitches=active.map(n=>n.pitch);
  if(!pitches.length)return;
  const low=Math.min(...pitches),range=Math.max(...pitches)-low||1;
  const yFor=pitch=>h-6-(pitch-low)/range*(h-25);
- const colors={drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95',tamb:'#e0b885',shaker:'#c8b99c',keys:'#9dc6cb',air:'#9ba5ce',answer:'#dbb3db',swell:'#8db9bc',organ:'#b1a4ef',mallet:'#e6b597',clav:'#b5cb8c',rim:'#bc978e',accent:'#f0a5d0'};
+ const colors={drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95',tamb:'#e0b885',shaker:'#c8b99c',keys:'#9dc6cb',air:'#9ba5ce',answer:'#dbb3db',swell:'#8db9bc',organ:'#b1a4ef',mallet:'#e6b597',clav:'#b5cb8c',rim:'#bc978e',accent:'#f0a5d0',choir:'#b5c4d3',strings:'#d9ad99'};
  for(const n of active){
    ctx.fillStyle=colors[n.track];
    ctx.fillRect(n.beat*w/total+1,yFor(n.pitch),Math.max(2,n.duration*w/total-2),3);
@@ -345,7 +350,7 @@ function paintStyles(){
 function applyStyle(id){
  styleId=id;seed=newSeed();variation=1;queuedSeed=null;
  tempoHome=startingTempo(id,seed);$('bpm').value=tempoHome;
- arrangementVersion=currentArrangementVersion;mix=defaultMix(id);position=0;
+ arrangementVersion=currentArrangementVersion;mix=defaultMix(id,arrangementVersion);position=0;
  setPatch(styles[id].patch);resetPhrase();mixer();paintStyles();generateLabel();
 }
 $('drift').onchange=()=>{tempoHome=bpm();invalidateQueue()};
@@ -364,7 +369,7 @@ $('develop').onchange=()=>{sectionIndex=0;invalidateQueue()};
 $('addInstrument').onclick=()=>{
  show('Add instrument');
  for(const [track,instrument] of Object.entries(instruments)){
-   if(Object.hasOwn(mix,track)||(arrangementVersion<3&&['accent','organ','rim','mallet','clav'].includes(track)))continue;
+   if(!canAddInstrument(track))continue;
    choice(instrument.name,instrument.sound,'#bba1ef',false,()=>{mix[track]=true;audio.fade(track,true);mixer();drawRoll();d.close()});
  }
 };

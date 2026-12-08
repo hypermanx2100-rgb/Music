@@ -139,6 +139,7 @@ class AudioEngine {
   beginPhrase(score,patch,origin,beat){
     if(!score.groove)return;
     this.groove??=new GrooveVoices(this,score.groove.style,patch);
+    if(score.groove.hall&&!this.hall)this.connectVaporHall();
     this.groove.phrase(score.groove,origin,beat);
   }
   fade(track,enabled,immediate=false){
@@ -163,6 +164,40 @@ class AudioEngine {
     const step=Math.round(note.beat*96),grain=Math.imul(step+note.pitch,2654435761)>>>0;
     return .19*grain/4294967296;
   }
+  recordSurface(){
+    if(this.surfaceBuffer)return this.surfaceBuffer;
+    const rate=24000,buffer=this.ctx.createBuffer(2,Math.round(7.19*rate),rate);
+    let state=29141;
+    const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+    for(let ch=0;ch<2;ch++){
+      const data=buffer.getChannelData(ch);
+      let low=0,previous=0,pop=0;
+      for(let i=0;i<data.length;i++){
+        const noise=random()*2-1;
+        low+=.44*(noise-low);
+        // A little surface wear passes the stylus roughly once per revolution.
+        const rotation=.5+.5*Math.sin(2*Math.PI*i/(1.8*rate)+ch*.24);
+        if(random()<(2+9*rotation**7)/rate)pop=(random()-.5)*1.3;
+        data[i]=((low-previous)*(.27+.12*rotation)+pop)*Math.min(1,i/180,(data.length-1-i)/180);
+        previous+=.13*(low-previous);pop*=.83;
+      }
+    }
+    this.surfaceBuffer=buffer;
+    return buffer;
+  }
+  choirWave(pitch){
+    this.choirWaves??=new Map();
+    if(!this.choirWaves.has(pitch)){
+      const hz=440*2**((pitch-69)/12),partials=new Float32Array(24);
+      for(let i=1;i<partials.length;i++){
+        const f=hz*i;
+        const vowel=(center,width)=>Math.exp(-.5*((f-center)/width)**2);
+        partials[i]=(.52+1.9*vowel(560,180)+2.7*vowel(1080,240)+.75*vowel(2360,330))/i**1.28;
+      }
+      this.choirWaves.set(pitch,this.ctx.createPeriodicWave(new Float32Array(24),partials));
+    }
+    return this.choirWaves.get(pitch);
+  }
   layer(n,start,hold){
     const c=this.ctx, hz=440*2**((n.pitch-69)/12);
     const env=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
@@ -181,6 +216,34 @@ class AudioEngine {
       noiseVoice=this.noiseSource();noiseVoice.loop=loop;noiseVoice.connect(filter);sources.push(noiseVoice);
     };
     switch(n.track){
+      case 'choir':{
+        const wave=this.choirWave(n.pitch);
+        for(const detune of [-4,4]){
+          tone('sine',hz,.58,detune);
+          sources.at(-1).setPeriodicWave(wave);
+        }
+        filter.frequency.value=2400;filter.Q.value=.55;
+        pan.pan.value=.32*Math.sin(n.pitch*1.8);
+        attack=.48;release=.68;sustain=.91;peak=.19;
+        break;
+      }
+      case 'strings':{
+        tone('sawtooth',hz,.65,-3);tone('triangle',hz,.40,4);
+        const vibrato=c.createOscillator(),depth=c.createGain();
+        vibrato.frequency.value=4.8;depth.gain.setValueAtTime(0,start);
+        depth.gain.setTargetAtTime(8,start+Math.min(.25,hold*.25),.21);
+        vibrato.connect(depth);for(const carrier of sources)depth.connect(carrier.detune);
+        sources.push(vibrato);nodes.push(depth);
+        filter.frequency.setValueAtTime(820,start);filter.frequency.setTargetAtTime(2800,start,.31);
+        filter.Q.value=.56;pan.pan.value=.34;attack=.34;release=.42;sustain=.80;peak=.16;
+        break;
+      }
+      case 'surface':
+        noiseVoice=c.createBufferSource();noiseVoice.buffer=this.recordSurface();noiseVoice.loop=true;
+        noiseVoice.connect(filter);sources.push(noiseVoice);
+        filter.type='highpass';filter.frequency.value=560;filter.Q.value=.55;
+        attack=.18;release=.16;sustain=.96;peak=.077;
+        break;
       case 'organ':
         for(const [ratio,level] of [[1,.8],[2,.40],[3,.22],[4,.12]])tone('sine',hz*ratio,level);
         filter.frequency.value=3200;pan.pan.value=-.25;peak=.16;sustain=.94;release=.18;
@@ -266,14 +329,54 @@ class AudioEngine {
     const voice={sources,envelope:env};this.voices.add(voice);
     sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...sources,...nodes])node.disconnect()};
     for(const source of sources){
-      if(source===noiseVoice&&!noiseVoice.loop)source.start(start,this.grainOffset(n));
+      if(n.track==='surface')source.start(start,n.offset*source.buffer.duration);
+      else if(source===noiseVoice&&!noiseVoice.loop)source.start(start,this.grainOffset(n));
       else source.start(start);
       source.stop(end+.01);
     }
   }
+  connectVaporHall(){
+    const c=this.ctx;
+    if(!this.hallIR){
+      // A diffuse stereo field. The upper band loses energy sooner than the
+      // midrange, so a long decay leaves room for the next piano attack.
+      const rate=c.sampleRate,ir=c.createBuffer(2,Math.ceil(rate*4.6),rate);
+      let state=68437;
+      for(let ch=0;ch<2;ch++){
+        const data=ir.getChannelData(ch);
+        const decay=[3.6,4.2,1.7].map(rt=>Math.exp(-Math.log(1000)/(rt*rate)));
+        const poles=[680,2350,6500].map(f=>1-Math.exp(-2*Math.PI*f/rate));
+        let lo=0,mid=0,high=0,a=1,b=1,d=1,energy=0;
+        for(let i=0;i<data.length;i++){
+          state=(Math.imul(state,1664525)+1013904223)>>>0;
+          const noise=state/2147483648-1;
+          lo+=poles[0]*(noise-lo);mid+=poles[1]*(noise-mid);high+=poles[2]*(noise-high);
+          const diffuse=Math.min(1,i/(rate*.071));
+          data[i]=diffuse*(.7*lo*a+(mid-lo)*b+.37*(high-mid)*d);
+          energy+=data[i]**2;a*=decay[0];b*=decay[1];d*=decay[2];
+        }
+        const scale=.98/Math.sqrt(energy);
+        for(let i=0;i<data.length;i++)data[i]*=scale;
+        for(const [sec,amp] of [[.009,.21],[.027,-.16],[.052,.12],[.089,.09]])
+          data[Math.round((sec+.007*ch)*rate)]+=amp;
+      }
+      this.hallIR=ir;
+    }
+    this.hall=c.createConvolver();this.hall.normalize=false;this.hall.buffer=this.hallIR;
+    const highpass=c.createBiquadFilter();
+    highpass.type='highpass';highpass.frequency.value=240;highpass.Q.value=.66;
+    highpass.connect(this.hall).connect(this.dry);
+    this.vaporNodes.push(this.hall,highpass);
+    for(const [track,level,predelay] of [['choir',.83,.016],['strings',.49,.026],['air',.23,.019],['chords',.19,.041]]){
+      const bus=this.bus(track),send=c.createGain(),delay=c.createDelay(.08);
+      send.gain.value=level;delay.delayTime.value=predelay;
+      bus.connect(send).connect(delay).connect(highpass);
+      this.vaporSends.push([bus,send]);this.vaporNodes.push(send,delay);
+    }
+  }
   setVaporMix(enabled,beat){
     if(this.groove){this.groove.dispose();this.groove=null}
-    this.echoTaps=null;
+    this.echoTaps=null;this.hall=null;
     if(this.chorusLfo){this.chorusLfo.stop();this.chorusLfo.disconnect();this.chorusLfo=null}
     for(const [bus,input] of this.vaporSends||[])bus.disconnect(input);
     for(const [bus,eq] of this.vaporEQ||[]){
@@ -350,7 +453,7 @@ class AudioEngine {
       return this.groove.play(n,start,hold,knobs);
     }
     if(this.vapor && n.track==='lead')return this.vaporLead(n,start,hold);
-    if(['tamb','shaker','air','answer','keys','swell','clav','organ','mallet','rim','accent'].includes(n.track))return this.layer(n,start,hold);
+    if(['tamb','shaker','air','answer','keys','swell','clav','organ','mallet','rim','accent','choir','strings','surface'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
     const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();
     const noise=n.hit==='hat'||n.hit==='snare',sources=[];
