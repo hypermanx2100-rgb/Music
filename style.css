@@ -7,6 +7,9 @@
 @media(max-width:1100px){.fields{grid-template-columns:1fr 1fr}.composer>.primary{margin-top:0}#knobs{flex:1;align-items:center}.controls{display:flex;flex-direction:column}.rotary{margin:0 auto 3px}}
 @media(max-width:650px){.fields{grid-template-columns:1.25fr 1fr}.pad{width:calc((100% - 27px)/4);min-width:60px;min-height:65px;padding:9px 7px}.mixer #pads,.groovebar{padding-inline:13px}.groovebar{gap:7px}.mixer #pads{gap:7px}.heronav{gap:6px}.twocol .controls{order:2}.groovebar .export{margin-left:0}.content{padding-bottom:20px}}
 #recording:not([hidden]){display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line)}#recording b{font-size:12px}#recording small{display:block;margin-top:3px;color:var(--muted);font:10px var(--mono)}#recording audio{height:33px;max-width:100%}#recording label{font-size:12px;color:var(--muted)}#recording input{accent-color:var(--violet)}
+.harmony:not([hidden]){display:flex;align-items:baseline;gap:12px;margin:0 20px 10px;color:var(--muted);font:11px var(--mono)}
+.harmony b{color:#dccaff;font-size:15px}
+@media(max-width:650px){.harmony:not([hidden]){margin-inline:15px}}
 .mixer .pad{flex:1 1 82px;max-width:138px;min-width:75px}.pad b{overflow-wrap:break-word}.pad small{line-height:1.35}
 @media(max-width:650px){.mixer #pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.mixer .pad{width:100%;min-width:0}.pad b{font-size:11px}.pad b:before{width:4px;height:4px;margin-right:3px}}
 .headingActions{display:flex;align-items:center;gap:7px}#install[hidden]{display:none}

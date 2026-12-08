@@ -5,7 +5,7 @@ const patches = [
   {name:'Chamber Strings', category:'String ensemble', engine:'FluidSynth', program:48, color:'#c998dd', knobs:[62,28,52,57]},
 ];
 const keyList = {'D minor':[2,false],'C major':[0,true],'A minor':[9,false],'F major':[5,true],'E minor':[4,false],'G major':[7,true]};
-function makeScore(key, bars, seed) {
+function makeScore(key, bars, seed, harmonicPlan) {
   let state = seed;
   const random = () => ((state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296);
   const [root, major] = keyList[key];
@@ -19,7 +19,7 @@ function makeScore(key, bars, seed) {
     notes.push({beat,pitch:pitch(degree),duration,velocity:velocity+random()*.12});
   }
   for(let bar=0;bar<bars;bar++) {
-    const chord = progression[bar%4];
+    const chord = harmonicPlan ? harmonicPlan[bar] : progression[bar%4];
     add(bar*4,chord,3.6,.45);
     add(bar*4+.035,chord+2,2.8,.33);
     add(bar*4+.07,chord+4,3.4,.35);

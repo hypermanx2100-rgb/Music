@@ -73,8 +73,49 @@ function layerBar(add, {style,section,bar,bars,seed,chord,version}){
     note('arp',j*step,pitch(degree)+12,step*.60,j%4===0?.56:.38);
   }
 }
+// Degree weights are relative to the selected key. Holds, common tones and
+// cadences then adjust the odds according to where we are in the phrase.
+const harmonyStyles = {
+  synthwave:{major:[6,2,2,5,6,7,0],minor:[7,0,5,4,3,7,6],hold:.14,common:1.6,fifth:1.4},
+  vaporwave:{major:[5,6,5,7,2,5,0],minor:[6,0,7,6,5,7,3],hold:1.3,common:2.8,fifth:.95},
+  house:{major:[7,6,2,6,4,4,0],minor:[8,0,4,7,4,3,6],hold:1.65,common:.9,fifth:2.2},
+  liquid:{major:[4,5,4,6,3,7,0],minor:[7,0,5,6,5,7,3],hold:.45,common:1.8,fifth:1.7}
+};
+function harmonyFor(key,bars,seed,style){
+  const profile=harmonyStyles[style],major=keyList[key][1];
+  const home=0,relative=major?5:2,weights=major?profile.major:profile.minor;
+  const plan=[home];
+  for(let bar=1;bar<bars;bar++){
+    // Reprise the opening of a longer phrase, then give it another ending.
+    if(bar>=8&&bar%8<2){plan.push(plan[bar%8]);continue}
+    const previous=plan[bar-1];
+    const odds=weights.map((weight,degree)=>{
+      const step=(degree-previous+7)%7;
+      if(step===0)weight*=plan[bar-2]===previous?0:profile.hold;
+      if(step===2||step===5)weight*=profile.common;
+      if(step===3)weight*=profile.fifth;
+      if(bar%4===3 && (degree===4||degree===(major?3:6)))weight*=2.5;
+      if(bar%4===0 && (degree===home||degree===relative))weight*=3;
+      return weight;
+    });
+    let roll=cycleHash(seed,900+bar)/4294967296*odds.reduce((sum,weight)=>sum+weight,0);
+    plan.push(odds.findIndex(weight=>(roll-=weight)<0));
+  }
+  return plan;
+}
+function chordName(key,degree,style){
+  const [root,major]=keyList[key],scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
+  const notes=key==='D minor'||key==='F major'?['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B']:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+  const interval=n=>(scale[(degree+n)%7]-scale[degree]+12)%12;
+  const name=notes[(root+scale[degree])%12];
+  const quality=interval(4)===6?'dim':interval(2)===3?'m':'';
+  if(style!=='vaporwave')return name+quality;
+  const seventh=interval(6)===11?'maj':quality;
+  return name+seventh+(interval(1)===1?'7(♭9)':'9');
+}
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
-  const tune=makeScore(key,bars,seed);
+  const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId):null;
+  const tune=makeScore(key,bars,seed,plan);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
   const style=styles[styleId],notes=[];
   function add(track,beat,pitch,duration,velocity,hit){
@@ -120,18 +161,34 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     if(version===1)for(let b=0,j=0;b<4;b+=arpStep,j++)add('arp',base+b,chord[j%3].pitch+12,.27,.52);
     for(const b of [0,2.5])add('bells',base+b,chord[(i+Math.floor(b))%3].pitch+24,.75,.4);
   }
-  const voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section) : notes;
+  const voiced=styleId==='vaporwave' && version>=4 ? vaporPhrase(notes,key,bars,seed,section,version) : notes;
   if(version>=3)return orchestrate(voiced,{key,bars,seed,styleId,section,song,version}).sort((a,b)=>a.beat-b.beat);
   return notes.sort((a,b)=>a.beat-b.beat);
 }
 
+// Try each inversion in the electric piano's register. Keep the voices
+// in order and choose the smallest total move from the preceding chord.
+function nearestVoicing(tones,previous){
+  if(!previous)return tones;
+  let best=tones,bestDistance=Infinity;
+  for(let inversion=0;inversion<tones.length;inversion++){
+    const offsets=tones.slice(inversion).concat(tones.slice(0,inversion).map(pitch=>pitch+12));
+    for(let low=48+(offsets[0]%12);low+offsets.at(-1)-offsets[0]<=84;low+=12){
+      const pitches=offsets.map(pitch=>low+pitch-offsets[0]);
+      const distance=pitches.reduce((sum,pitch,i)=>sum+Math.abs(pitch-previous[i]),0);
+      if(distance<bestDistance){best=pitches;bestDistance=distance}
+    }
+  }
+  return best;
+}
 // A slow harmonic bed, a foreground phrase, and a quieter sixteenth-note pulse.
-function vaporPhrase(notes,key,bars,seed,section){
+function vaporPhrase(notes,key,bars,seed,section,version){
   const [tonic,major]=keyList[key];
   const scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
   const replaced=new Set(['chords','lead','bass','shaker']);
   const phrase=notes.filter(n=>!replaced.has(n.track));
   const highLine=cycleHash(seed,881)%3;
+  let previous;
   for(let bar=0;bar<bars;bar++){
     const base=bar*4;
     const triad=notes.filter(n=>n.track==='chords'&&Math.floor(n.beat/4)===bar);
@@ -139,7 +196,10 @@ function vaporPhrase(notes,key,bars,seed,section){
     const tone=step=>root+scale[(degree+step)%7]-scale[degree]+12*Math.floor((degree+step)/7);
     const add=(track,beat,pitch,duration,velocity)=>phrase.push({track,beat:base+beat,pitch,duration,velocity});
     // Open the voicing above a separately articulated bass root.
-    [2,4,6,8].forEach((step,j)=>add('chords',.018*j,tone(step),3.70-j*.04,.55-j*.035));
+    const tones=[2,4,6,8].map(tone);
+    const voicing=version>=5?nearestVoicing(tones,previous):tones;
+    voicing.forEach((pitch,j)=>add('chords',.018*j,pitch,3.70-j*.04,.55-j*.035));
+    previous=voicing;
     const bass=root>=54?root-24:root-12;
     add('bass',0,bass,section==='Breakdown'?3.4:1.52,.70);
     if(section!=='Breakdown'){

@@ -16,8 +16,10 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-let song=null,arrangementVersion=4,mix=defaultMix('synthwave'),held=null,section='Hook',sectionIndex=0;
-let invalidateQueue=()=>{};
+const currentArrangementVersion=5;
+let song=null,arrangementVersion=currentArrangementVersion,mix=defaultMix('synthwave'),held=null,section='Hook',sectionIndex=0;
+let queuedSeed=null,chordNames=[],displayedBar=-1;
+let invalidateQueue=()=>true;
 const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const notesFor=(phraseSeed,part,context=song)=>arrange($('key').value,+$('length').value,phraseSeed,$('style').value,part,arrangementVersion,context);
 function mixer(){
@@ -42,6 +44,24 @@ function holdUI(){
 }
 function phraseTitle(){
   $('seqname').textContent=section+' · '+String(variation).padStart(2,'0');
+  const key=$('key').value,style=$('style').value;
+  chordNames=arrangementVersion>=5 && style!=='classic'
+    ? harmonyFor(key,+$('length').value,seed,style).map(degree=>chordName(key,degree,style)) : [];
+  displayedBar=-1;
+  $('harmony').hidden=!chordNames.length;
+  showChord();
+}
+function showChord(){
+  if(!chordNames.length)return;
+  const bar=Math.min(chordNames.length-1,Math.floor(position*bpm()/240));
+  if(bar===displayedBar)return;
+  displayedBar=bar;
+  $('harmonicBar').textContent='Bar '+(bar+1)+' of '+chordNames.length;
+  $('currentChord').textContent=chordNames[bar];
+  $('nextChord').textContent=bar+1<chordNames.length?'Next bar · '+chordNames[bar+1]:'';
+}
+function generateLabel(){
+  $('generateLabel').textContent=queuedSeed!==null?'Cancel queued variation':playing?'Queue next variation':'Generate music';
 }
 const patch=()=>patches[patchIndex];
 const bpm=()=>Math.min(180,Math.max(45,Number($('bpm').value)||90));
@@ -106,13 +126,18 @@ function paintKnobs(){
  el.querySelector('input').oninput=e=>{knobs[i]=+e.target.value;paintKnobs()};$('knobs').append(el);
 });
 function updateTransport(){
+ showChord();
  const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
  $('playhead').style.left=Math.min(100,position/duration()*100)+'%';
  $('time').innerHTML=fmt(position)+' <b>/</b> '+fmt(duration());
  $('play').innerHTML='<i>'+icon(playing?'pause':'play')+'</i>';$('play').ariaLabel=playing?'Pause sequence':'Play sequence';
 }
-function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;if(reset)position=0;audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
+function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;if(reset){position=0;queuedSeed=null}invalidateQueue=()=>true;generateLabel();audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
 function nextPhrase(){
+  if(queuedSeed!==null){
+    const intro=$('mode').value==='endless'&&arrangementVersion>=3;
+    return {fresh:true,seed:queuedSeed,variation:variation+1,section:intro?'Intro':'Hook',index:0,song:intro?{stage:0}:null};
+  }
   if(held){
     const stages=['Hook','Bridge','Hook','Breakdown'];
     const idx=$('develop').value==='develop'?sectionIndex+1:0;
@@ -147,8 +172,8 @@ async function start(){
     if(position>=length-.01)position=0;
     let current={notes:score,cursor:0},next=null;
     while(current.cursor<score.length&&(score[current.cursor].beat+score[current.cursor].duration)*seconds<=position)current.cursor++;
-    origin=audio.ctx.currentTime+.04-position;playing=true;
-    invalidateQueue=()=>{if(!next?.cursor)next=null};
+    origin=audio.ctx.currentTime+.04-position;playing=true;generateLabel();
+    invalidateQueue=()=>{if(next?.cursor)return false;next=null;return true};
     function schedulePart(part,base,now){
       while(part.cursor<part.notes.length && base+part.notes[part.cursor].beat*seconds<now+.16){
         const n=part.notes[part.cursor++],when=base+n.beat*seconds,actual=Math.max(now+.002,when);
@@ -158,7 +183,10 @@ async function start(){
     }
     function schedule(){
       const now=audio.ctx.currentTime;
-      if(now>=origin+length+.5){stop();if($('mode').value==='endless'||held||loop)start();return}
+      if(now>=origin+length+.5){
+        // A suspended tab may miss the boundary. Resume with the intended phrase.
+        current.cursor=current.notes.length;origin=now-length;
+      }
       schedulePart(current,origin,now);
       if(now+.16>=origin+length){
         if(!next){const spec=nextPhrase();if(spec)next={...spec,notes:notesFor(spec.seed,spec.section,spec.song),cursor:0}}
@@ -166,6 +194,8 @@ async function start(){
         if(now>=origin+length){
           if(!next){stop();return}
           origin+=length;seed=next.seed;variation=next.variation;section=next.section;sectionIndex=next.index;song=next.song||null;
+          if(next.fresh){queuedSeed=null;held=null;holdUI();generateLabel()}
+          position=Math.max(0,now-origin);
           current=next;score=next.notes;next=null;phraseTitle();drawRoll();
         }
       }
@@ -189,7 +219,19 @@ function usePatch(index,values){stop();patchIndex=index;knobs=values?[...values]
 $('play').onclick=()=>playing?stop(false):start();
 $('stop').onclick=()=>stop();$('loop').onclick=()=>{loop=!loop;invalidateQueue();$('loop').setAttribute('aria-pressed',loop)};
 $('volume').oninput=e=>audio.level(+e.target.value/100);
-$('generate').onclick=()=>{seed=crypto.getRandomValues(new Uint32Array(1))[0];variation++;refreshScore();start()};
+$('generate').onclick=()=>{
+  if(queuedSeed!==null){
+    if(!invalidateQueue()){notify('The next phrase is starting');return}
+    queuedSeed=null;generateLabel();notify('Queued variation canceled');return;
+  }
+  if(playing){
+    const ready=invalidateQueue();
+    queuedSeed=newSeed();generateLabel();
+    notify(ready?'New variation queued for the end of this phrase':'New variation queued after the incoming phrase');
+    return;
+  }
+  seed=newSeed();variation++;refreshScore();start();
+};
 $('prev').onclick=()=>usePatch((patchIndex+3)%4);$('next').onclick=()=>usePatch((patchIndex+1)%4);
 $('reset').onclick=()=>{knobs=[...patch().knobs];paintKnobs();notify('Patch controls reset')};
 $('audition').onclick=async()=>{
@@ -221,11 +263,15 @@ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.n
 new ResizeObserver(()=>{drawHero();drawRoll()}).observe(document.querySelector('.content'));
 $('style').onchange=()=>{
  const style=styles[$('style').value];
- $('bpm').value=style.bpm;arrangementVersion=4;mix=defaultMix($('style').value);variation=1;seed=newSeed();
+ $('bpm').value=style.bpm;arrangementVersion=currentArrangementVersion;mix=defaultMix($('style').value);variation=1;seed=newSeed();
  usePatch(style.patch);refreshScore();mixer();
 };
 $('mode').onchange=()=>{if(!playing&&!held&&!position)refreshScore();else{invalidateQueue();holdUI()}};
 $('hold').onclick=()=>{
+ if(queuedSeed!==null){
+   if(!invalidateQueue()){notify('The next phrase is starting');return}
+   queuedSeed=null;generateLabel();
+ }
  if(held){held=null;$('mode').value='endless'}
  else{held={seed,variation,section,song};sectionIndex=0;$('develop').value='loop'}
  invalidateQueue();holdUI();

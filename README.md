@@ -12,7 +12,7 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 
 ## Play
 
-1. Choose a style, key, tempo and phrase length. Select **Generate music** to play a new variation.
+1. Choose a style, key, tempo and phrase length. Select **Generate music** to start. During playback, **Queue next variation** brings in a fresh take at the next phrase boundary. Tap it again to cancel. A queued take releases a held groove when it starts.
 2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eleven parts. **Add instrument** brings in any of the remaining parts from the seventeen-part palette. The active patch supplies the chords.
 3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** moves through an intro, builds, hooks, a contrasting middle and a rest. A seeded form varies the route and timing. Each cycle keeps its hook and shares a two-note handoff with the next intro at the same tempo and key.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
@@ -27,6 +27,8 @@ Live generation uses a Web Audio scheduler. Mobile operating systems can suspend
 Synthwave places a plucked square-wave arpeggio above the bass pulse, with a triangle response at the ends of alternate bars. Vaporwave spreads a soft, synthesized piano chord across the beat and sustains a detuned pad in a higher register. Liquid D&B offsets metallic tambourine and shaker accents against the break, brings the piano in on alternate bars, and sweeps noise into four-bar boundaries. During breakdowns the tambourine rests and the keys and pad carry the harmony.
 
 Layer events are derived from the phrase seed, chord and section. The live mixer, held groove and MP3 renderer all use the same arrangement. Sessions created with the previous mixer retain their instrument selections and original arpeggio pattern.
+
+New phrases use style-specific chord weights. Vaporwave favors chords that share notes, and the electric piano chooses the inversion that moves its four voices the shortest total distance. French house can linger on a vamp, and Synthwave tends to move off a sustained chord sooner. Four-bar endings lean toward a turnaround. In a sixteen-bar phrase the opening two chords return in bars nine and ten. The Sequence panel shows the current bar's harmony and the chord planned for the next bar.
 
 The **Arp** plays separate chord-tone plucks. Loading a session with a saved sweeping arp maps its pad to this instrument. Phrase accents retain their bends and vibrato.
 
