@@ -1,8 +1,8 @@
 // Render the same instrument events offline so exporting never interrupts the live mix.
 async function exportGroove(){
   const button=$('export');
-  const groove=held||{seed,section},style=$('style').value,seconds=60/bpm();
-  const events=notesFor(groove.seed,groove.section).filter(n=>mix[n.track]);
+  const groove=held||{seed,section,song},style=$('style').value,seconds=60/bpm();
+  const events=notesFor(groove.seed,groove.section,groove.song).filter(n=>mix[n.track]);
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const sound=patch(),settings=[...knobs],rate=44100;
   const title=(styles[style]?.name||'Original patch')+' · '+$('key').value+' · '+bpm()+' BPM';

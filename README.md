@@ -1,6 +1,6 @@
 # Phaseform
 
-Phaseform is a mobile-friendly generative music studio with Synthwave, Vaporwave, and Liquid D&B arrangements. Each style has its own tempo, drum pattern, bass rhythm and lead phrasing.
+Phaseform is a mobile-friendly generative music studio with Synthwave, Vaporwave, French house, and Liquid D&B arrangements. Each style has its own tempo, drum pattern, bass rhythm and lead phrasing.
 
 ## Run
 
@@ -13,8 +13,8 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 ## Play
 
 1. Choose a style, key, tempo and phrase length. Select **Generate music** to play a new variation.
-2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eight parts. **Add instrument** brings in any of the remaining parts from the thirteen-part palette. The active patch supplies the chords.
-3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** generates the next phrase at the current tempo and key.
+2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eleven parts. **Add instrument** brings in any of the remaining parts from the eighteen-part palette. The active patch supplies the chords.
+3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** moves through an intro, builds, hooks, a contrasting middle and a rest. A seeded form varies the route and timing. Each cycle keeps its hook and shares a two-note handoff with the next intro at the same tempo and key.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
 5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. **Export MP3** renders the current mix of the held hook or current phrase offline, then encodes it as stereo MP3. The exported groove also has a native audio player with a Repeat option for listening on a phone.
 6. Use the expand button on the patch artwork for a fullscreen audio-reactive visualizer.
@@ -29,3 +29,5 @@ Synthwave places a continuous, rising and falling triangle-wave arpeggio above t
 Layer events are derived from the phrase seed, chord and section. The live mixer, held groove and MP3 renderer all use the same arrangement. Sessions created with the previous mixer retain their instrument selections and original arpeggio pattern.
 
 **Sweeping arp** uses one sustained oscillator per phrase. Its pitch glides continuously through the chord tones across bar lines. Tap its pad to fade it in or out. The separate **Arp** part plays plucked square-wave steps.
+
+French house combines four-on-the-floor kicks with offbeat chord and clav stabs. Drawbar organ, resonant mallets, rim clicks, clav and phrase accents expand the instrument palette. The accent voice can bend several pitches in parallel and introduce vibrato as they settle. The arrangement brings these parts in and out automatically while respecting the live mixer.

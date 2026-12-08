@@ -106,7 +106,7 @@ class AudioEngine {
     if(!this.buses.has(track)){
       const gain=this.ctx.createGain();
       gain.connect(this.dry);
-      if(['chords','lead','bells','arp','keys','answer','air','swell','sweep'].includes(track))gain.connect(this.convolver);
+      if(['chords','lead','bells','arp','keys','answer','air','swell','sweep','organ','mallet','accent'].includes(track))gain.connect(this.convolver);
       this.buses.set(track,gain);
     }
     return this.buses.get(track);
@@ -145,6 +145,46 @@ class AudioEngine {
       const source=this.noiseSource();source.loop=loop;source.connect(filter);sources.push(source);
     };
     switch(n.track){
+      case 'organ':
+        for(const [ratio,level] of [[1,.8],[2,.40],[3,.22],[4,.12]])tone('sine',hz*ratio,level);
+        filter.frequency.value=3200;pan.pan.value=-.25;peak=.16;sustain=.94;release=.18;
+        break;
+      case 'clav':
+        tone('sawtooth',hz,.6);tone('square',hz*2,.12);
+        filter.frequency.setValueAtTime(2600,start);
+        filter.frequency.exponentialRampToValueAtTime(510,start+.12);
+        filter.Q.value=2;attack=.003;release=.055;peak=.24;sustain=.18;pan.pan.value=.19;
+        break;
+      case 'mallet':
+        tone('sine',hz,1);
+        for(const [ratio,level] of [[3.99,.52],[9.98,.17]]){
+          const overtone=tone('sine',hz*ratio,level);
+          overtone.gain.setValueAtTime(level,start);overtone.gain.exponentialRampToValueAtTime(.001,start+.18);
+        }
+        filter.frequency.value=7200;attack=.003;peak=.22;sustain=.12;release=.3;pan.pan.value=-.32;
+        break;
+      case 'rim':
+        tone('triangle',760,.8);tone('sine',1540,.35);
+        filter.type='highpass';filter.frequency.value=530;
+        hold=.026;release=.035;attack=.002;peak=.27;sustain=.12;pan.pan.value=.33;
+        break;
+      case 'accent':{
+        tone('sawtooth',hz,.54);tone('triangle',hz*1.003,.48);
+        const carriers=[...sources];
+        const vibrato=c.createOscillator(),depth=c.createGain();
+        vibrato.frequency.value=Math.min(7,Math.max(3.8,n.flutter*n.duration/hold*2));
+        depth.gain.setValueAtTime(0,start);depth.gain.setValueAtTime(0,start+hold*.54);
+        depth.gain.linearRampToValueAtTime(19,start+hold*.77);
+        vibrato.connect(depth);
+        for(const carrier of carriers){
+          carrier.detune.setValueAtTime(n.bend,start);
+          carrier.detune.linearRampToValueAtTime(0,start+hold*.5);
+          depth.connect(carrier.detune);
+        }
+        sources.push(vibrato);nodes.push(depth);
+        filter.frequency.value=1900;peak=.21;sustain=.80;attack=.04;release=.24;
+        break;
+      }
       case 'tamb':
         // Inharmonic pairs ring above the short band of noise from the strike.
         for(const freq of [2217,3389,4211])tone('square',freq,.14);
@@ -219,7 +259,7 @@ class AudioEngine {
   }
   event(patch,n,start,hold,knobs,elapsed=0){
     if(n.track==='sweep')return this.sweep(n,start,hold,elapsed);
-    if(['tamb','shaker','air','answer','keys','swell'].includes(n.track))return this.layer(n,start,hold);
+    if(['tamb','shaker','air','answer','keys','swell','clav','organ','mallet','rim','accent'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
     const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();
     const noise=n.hit==='hat'||n.hit==='snare',sources=[];
