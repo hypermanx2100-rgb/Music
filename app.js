@@ -87,8 +87,20 @@ function drawRoll(){
  ctx.font='9px monospace';ctx.textBaseline='top';
  for(let i=0;i<total;i++){const x=i*w/total;ctx.fillStyle=i%4===0?'#39343f':'#27242c';ctx.fillRect(x,0,1,h);if(i%4===0&&(w/bars>36||i%8===0)){ctx.fillStyle='#8d849b';ctx.fillText(String(i/4+1).padStart(2,'0'),x+5,4)}}
  for(let y=22;y<h;y+=10){ctx.fillStyle='#24212b';ctx.fillRect(0,y,w,1)}
- const pitches=score.map(n=>n.pitch),low=Math.min(...pitches),range=Math.max(...pitches)-low||1;
- for(const n of score){const x=n.beat*w/total,y=h-6-(n.pitch-low)/range*(h-25);if(!mix[n.track])continue;ctx.fillStyle=({drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95',tamb:'#e0b885',shaker:'#c8b99c',keys:'#9dc6cb',air:'#9ba5ce',answer:'#dbb3db',swell:'#8db9bc'})[n.track];ctx.fillRect(x+1,y,Math.max(2,n.duration*w/total-2),3)}
+ const active=score.filter(n=>mix[n.track]);
+ const pitches=active.flatMap(n=>n.contour?n.contour.map(point=>point.pitch):[n.pitch]);
+ if(!pitches.length)return;
+ const low=Math.min(...pitches),range=Math.max(...pitches)-low||1;
+ const yFor=pitch=>h-6-(pitch-low)/range*(h-25);
+ const colors={drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95',tamb:'#e0b885',shaker:'#c8b99c',keys:'#9dc6cb',air:'#9ba5ce',answer:'#dbb3db',swell:'#8db9bc',sweep:'#84ddd1'};
+ for(const n of active){
+   ctx.fillStyle=colors[n.track];
+   if(n.contour){
+     ctx.beginPath();ctx.strokeStyle=colors.sweep;ctx.lineWidth=1.6;
+     n.contour.forEach((point,i)=>{const x=point.beat*w/total,y=yFor(point.pitch);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
+     ctx.stroke();
+   }else ctx.fillRect(n.beat*w/total+1,yFor(n.pitch),Math.max(2,n.duration*w/total-2),3);
+ }
 }
 function paintKnobs(){
  document.querySelectorAll('.knob').forEach((el,i)=>{el.style.setProperty('--angle',knobs[i]*2.7+'deg');el.style.setProperty('--turn',(knobs[i]*2.7-135)+'deg');el.querySelector('input').value=knobs[i];el.querySelector('output').textContent=knobs[i]+'%'});
@@ -140,7 +152,7 @@ async function start(){
       while(part.cursor<part.notes.length && base+part.notes[part.cursor].beat*seconds<now+.16){
         const n=part.notes[part.cursor++],when=base+n.beat*seconds,actual=Math.max(now+.002,when);
         const hold=when+n.duration*seconds-actual;
-        if(hold>.02 && Object.hasOwn(mix,n.track))audio.event(p,n,actual,hold,knobs);
+        if(hold>.02 && (n.track==='sweep'||Object.hasOwn(mix,n.track)))audio.event(p,n,actual,hold,knobs,actual-when);
       }
     }
     function schedule(){

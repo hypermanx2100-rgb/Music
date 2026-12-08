@@ -6,6 +6,7 @@ const styles = {
 const instruments = {
   drums:{name:'Drums',sound:'Drum kit'}, bass:{name:'Bass',sound:'Sub bass'},
   chords:{name:'Chords',sound:'Active patch'}, lead:{name:'Lead',sound:'Glass lead'},
+  sweep:{name:'Sweeping arp',sound:'Legato glide'},
   arp:{name:'Arp',sound:'Square pluck'}, bells:{name:'Bells',sound:'FM chimes'},
   tamb:{name:'Tambourine',sound:'Metal jingles'}, shaker:{name:'Shaker',sound:'Soft grains'},
   keys:{name:'Soft keys',sound:'Felt piano'}, air:{name:'Air pad',sound:'Stereo saws'},
@@ -13,7 +14,7 @@ const instruments = {
 };
 function defaultMix(style){
   const colors={
-    synthwave:['arp','tamb','air','answer'],
+    synthwave:['sweep','tamb','air','answer'],
     vaporwave:['keys','air','shaker','bells'],
     liquid:['tamb','shaker','keys','swell']
   };
@@ -66,13 +67,21 @@ function layerBar(add, {style,section,bar,bars,seed,chord,version}){
 function arrange(key,bars,seed,styleId,section='Hook',version=2){
   const tune=makeScore(key,bars,seed);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
-  const style=styles[styleId],notes=[];
+  const style=styles[styleId],notes=[],contour=[];
   function add(track,beat,pitch,duration,velocity,hit){
     notes.push({track,beat,pitch,duration,velocity,hit});
   }
   for(let i=0;i<bars;i++){
     const base=4*i, bar=tune.filter(n=>n.beat>=base&&n.beat<base+4);
     const chord=bar.filter(n=>n.velocity<.6),melody=bar.filter(n=>n.velocity>=.6);
+    // Carry one pitch contour across the phrase, including changes of harmony.
+    const steps=styleId==='liquid'||section==='Breakdown'?2:4;
+    for(let j=0;j<steps;j++){
+      const phase=(i*steps+j)%(steps*2);
+      const degree=phase<=steps?phase:steps*2-phase;
+      const pitch=chord[degree%3].pitch+12+12*Math.floor(degree/3);
+      contour.push({beat:base+4*j/steps,pitch});
+    }
     for(const n of chord){
       const stabs=version>=2 && styleId==='liquid' && section!=='Breakdown';
       notes.push({...n,duration:stabs?.8:n.duration,track:'chords'});
@@ -101,5 +110,7 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2){
     if(version===1)for(let b=0,j=0;b<4;b+=arpStep,j++)add('arp',base+b,chord[j%3].pitch+12,.27,.52);
     for(const b of [0,2.5])add('bells',base+b,chord[(i+Math.floor(b))%3].pitch+24,.75,.4);
   }
+  contour.push({beat:bars*4,pitch:contour[0].pitch});
+  notes.push({track:'sweep',beat:0,pitch:contour[0].pitch,duration:bars*4,velocity:.68,contour});
   return notes.sort((a,b)=>a.beat-b.beat);
 }

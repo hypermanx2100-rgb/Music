@@ -106,7 +106,7 @@ class AudioEngine {
     if(!this.buses.has(track)){
       const gain=this.ctx.createGain();
       gain.connect(this.dry);
-      if(['chords','lead','bells','arp','keys','answer','air','swell'].includes(track))gain.connect(this.convolver);
+      if(['chords','lead','bells','arp','keys','answer','air','swell','sweep'].includes(track))gain.connect(this.convolver);
       this.buses.set(track,gain);
     }
     return this.buses.get(track);
@@ -191,7 +191,34 @@ class AudioEngine {
     sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...sources,...nodes])node.disconnect()};
     for(const source of sources){source.start(start);source.stop(end+.01)}
   }
-  event(patch,n,start,hold,knobs){
+  sweep(note,start,hold,elapsed){
+    const c=this.ctx, oscillator=c.createOscillator(), envelope=c.createGain();
+    oscillator.type='triangle';
+    const secondsPerBeat=(hold+elapsed)/note.duration;
+    const offset=elapsed/secondsPerBeat,points=note.contour;
+    const frequency=pitch=>440*2**((pitch-69)/12);
+    // Exponential frequency ramps move at a constant speed in musical pitch.
+    // Resume partway along the active ramp without replaying its first note.
+    let next=1;
+    while(next<points.length-1 && points[next].beat<=offset)next++;
+    const left=points[next-1],right=points[next];
+    const fraction=(offset-left.beat)/(right.beat-left.beat);
+    oscillator.frequency.setValueAtTime(frequency(left.pitch+(right.pitch-left.pitch)*fraction),start);
+    for(const target of points.slice(next)){
+      oscillator.frequency.exponentialRampToValueAtTime(frequency(target.pitch),start+target.beat*secondsPerBeat-elapsed);
+    }
+    const end=start+hold,peak=.16*note.velocity;
+    envelope.gain.setValueAtTime(.0001,start);
+    envelope.gain.exponentialRampToValueAtTime(peak,start+Math.min(.025,hold*.4));
+    envelope.gain.setValueAtTime(peak,end);
+    envelope.gain.exponentialRampToValueAtTime(.0001,end+.035);
+    oscillator.connect(envelope).connect(this.bus('sweep'));
+    const voice={sources:[oscillator],envelope};this.voices.add(voice);
+    oscillator.onended=()=>{this.voices.delete(voice);oscillator.disconnect();envelope.disconnect()};
+    oscillator.start(start);oscillator.stop(end+.04);
+  }
+  event(patch,n,start,hold,knobs,elapsed=0){
+    if(n.track==='sweep')return this.sweep(n,start,hold,elapsed);
     if(['tamb','shaker','air','answer','keys','swell'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
     const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();

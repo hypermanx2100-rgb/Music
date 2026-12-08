@@ -13,7 +13,7 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 ## Play
 
 1. Choose a style, key, tempo and phrase length. Select **Generate music** to play a new variation.
-2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eight parts. **Add instrument** brings in any of the remaining parts from the twelve-part palette. The active patch supplies the chords.
+2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with eight parts. **Add instrument** brings in any of the remaining parts from the thirteen-part palette. The active patch supplies the chords.
 3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** generates the next phrase at the current tempo and key.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
 5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. **Export MP3** renders the current mix of the held hook or current phrase offline, then encodes it as stereo MP3. The exported groove also has a native audio player with a Repeat option for listening on a phone.
@@ -24,6 +24,8 @@ Live generation uses a Web Audio scheduler. Mobile operating systems can suspend
 
 ## Arrangement layers
 
-Synthwave places an accented square-wave arpeggio around the bass pulse, with a triangle response at the ends of alternate bars. Vaporwave spreads a soft, synthesized piano chord across the beat and sustains a detuned pad in a higher register. Liquid D&B offsets metallic tambourine and shaker accents against the break, brings the piano in on alternate bars, and sweeps noise into four-bar boundaries. During breakdowns the tambourine rests and the keys and pad carry the harmony.
+Synthwave places a continuous, rising and falling triangle-wave arpeggio above the bass pulse, with a triangle response at the ends of alternate bars. Vaporwave spreads a soft, synthesized piano chord across the beat and sustains a detuned pad in a higher register. Liquid D&B offsets metallic tambourine and shaker accents against the break, brings the piano in on alternate bars, and sweeps noise into four-bar boundaries. During breakdowns the tambourine rests and the keys and pad carry the harmony.
 
 Layer events are derived from the phrase seed, chord and section. The live mixer, held groove and MP3 renderer all use the same arrangement. Sessions created with the previous mixer retain their instrument selections and original arpeggio pattern.
+
+**Sweeping arp** uses one sustained oscillator per phrase. Its pitch glides continuously through the chord tones across bar lines. Tap its pad to fade it in or out. The separate **Arp** part plays plucked square-wave steps.
