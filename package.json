@@ -1,0 +1,7 @@
+{
+  "name": "phaseform-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "build": "node tools/build.mjs", "test": "node tests/song-form.cjs" },
+  "dependencies": { "lamejs": "1.2.1" }
+}

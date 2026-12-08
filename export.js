@@ -1,3 +1,18 @@
+async function encodeMp3(pcm,rate){
+  if(document.documentElement.hasAttribute('data-hosted')){
+    const worker=new Worker('/mp3-worker.js');
+    try{
+      return await new Promise((resolve,reject)=>{
+        worker.onmessage=({data})=>data.blob?resolve(data.blob):reject(Error(data.error));
+        worker.onerror=()=>reject(Error('MP3 encoder could not start'));
+        worker.postMessage({pcm,rate},[pcm]);
+      });
+    }finally{worker.terminate()}
+  }
+  const response=await fetch('/export.mp3',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm});
+  if(!response.ok)throw Error('MP3 encoder unavailable');
+  return response.blob();
+}
 // Render the same instrument events offline so exporting never interrupts the live mix.
 async function exportGroove(){
   const button=$('export');
@@ -27,9 +42,7 @@ async function exportGroove(){
       }
     }
     button.textContent='Encoding…';
-    const response=await fetch('/export.mp3',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm.buffer});
-    if(!response.ok)throw Error('MP3 encoder unavailable');
-    const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+    const url=URL.createObjectURL(await encodeMp3(pcm.buffer,rate)),link=document.createElement('a');
     link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
     const player=$('recordedAudio'),previous=player.getAttribute('src');
     player.src=url;

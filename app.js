@@ -258,3 +258,23 @@ if('mediaSession' in navigator){
  navigator.mediaSession.setActionHandler('pause',()=>mediaSource==='recording'?$('recordedAudio').pause():stop(false));
 }
 mixer();paintKnobs();refreshScore();drawHero();
+
+if(document.documentElement.hasAttribute('data-hosted')){
+  const install=$('install'),standalone=matchMedia('(display-mode: standalone)');
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let promptEvent=null;
+  const updateInstall=()=>{install.hidden=standalone.matches||navigator.standalone||(!promptEvent&&!ios)};
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;updateInstall()});
+  window.addEventListener('appinstalled',()=>{promptEvent=null;install.hidden=true});
+  standalone.addEventListener('change',updateInstall);
+  install.onclick=async()=>{
+    if(promptEvent){
+      const event=promptEvent;promptEvent=null;await event.prompt();await event.userChoice;updateInstall();
+    }else{
+      show('Install Phaseform');
+      body.innerHTML='<p class="empty">In Safari, open the Share menu, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</p>';
+    }
+  };
+  updateInstall();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}

@@ -1,0 +1,4 @@
+The browser MP3 encoder is lamejs 1.2.1, distributed under LGPL-3.0.
+The unmodified browser bundle is copied from the pinned npm release during build.
+Corresponding source: https://registry.npmjs.org/lamejs/-/lamejs-1.2.1.tgz
+Project: https://github.com/zhuker/lamejs

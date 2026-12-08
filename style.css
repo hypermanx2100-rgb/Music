@@ -9,3 +9,13 @@
 #recording:not([hidden]){display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line)}#recording b{font-size:12px}#recording small{display:block;margin-top:3px;color:var(--muted);font:10px var(--mono)}#recording audio{height:33px;max-width:100%}#recording label{font-size:12px;color:var(--muted)}#recording input{accent-color:var(--violet)}
 .mixer .pad{flex:1 1 82px;max-width:138px;min-width:75px}.pad b{overflow-wrap:break-word}.pad small{line-height:1.35}
 @media(max-width:650px){.mixer #pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.mixer .pad{width:100%;min-width:0}.pad b{font-size:11px}.pad b:before{width:4px;height:4px;margin-right:3px}}
+.headingActions{display:flex;align-items:center;gap:7px}#install[hidden]{display:none}
+@media(max-width:650px){
+  aside{padding-top:env(safe-area-inset-top);height:calc(57px + env(safe-area-inset-top))}
+  .headingActions{flex-direction:column;align-items:stretch}
+  .content{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+  .transport{position:fixed;z-index:3;bottom:0;left:0;right:0;padding:8px max(15px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));background:#1b1921;border-top:1px solid var(--line);gap:8px}
+  .transport #play,.transport .iconbutton{width:44px;height:44px}
+  .fields input,.fields select,.dialoginput{font-size:16px}
+  .nav,.heronav button,.primary,.headingActions button{min-height:44px}
+}

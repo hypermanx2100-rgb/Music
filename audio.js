@@ -56,7 +56,7 @@ class AudioEngine {
     if(patch.program===undefined)return;
     await Promise.all([...new Set(notes.map(n=>this.sampleId(patch,n)))].map(async id=>{
       if(!this.samples.has(id)){
-        this.samples.set(id,fetch('/voice/'+id).then(r=>{if(!r.ok)throw Error('Sample engine unavailable');return r.arrayBuffer()}).then(b=>this.ctx.decodeAudioData(b)).then(buffer=>({buffer})).catch(err=>{this.samples.delete(id);throw err}));
+        this.samples.set(id,fetch('/voice/'+id+(document.documentElement.hasAttribute('data-hosted')?'.flac':'')).then(r=>{if(!r.ok)throw Error('Sample engine unavailable');return r.arrayBuffer()}).then(b=>this.ctx.decodeAudioData(b)).then(buffer=>({buffer})).catch(err=>{this.samples.delete(id);throw err}));
       }
       const loaded=await this.samples.get(id);this.samples.set(id,loaded);
     }));

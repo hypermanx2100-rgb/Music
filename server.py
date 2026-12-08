@@ -68,6 +68,8 @@ class Studio(SimpleHTTPRequestHandler):
         public = {"index.html", "audio.js", "arrangement.js", "app.js", "style.css", "export.js"}
         route = urlparse(path).path
         name = "index.html" if route == "/" else route[1:]
+        if name in {"manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"}:
+            return str(ROOT / "web-assets" / name)
         return str(ROOT / (name if name in public else "__missing__"))
 
     def do_POST(self):

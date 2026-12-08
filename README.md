@@ -33,3 +33,11 @@ The **Arp** plays separate chord-tone plucks. Loading a session with a saved swe
 French house combines four-on-the-floor kicks with offbeat chord and clav stabs. Drawbar organ, resonant mallets, rim clicks, clav and phrase accents expand the instrument palette. The accent voice can bend several pitches in parallel and introduce vibrato as they settle. The arrangement brings these parts in and out automatically while respecting the live mixer.
 
 New Vaporwave arrangements use a 75 BPM pocket, a lightly accented sixteenth-note shaker, extended electric-piano chords and a sustained lead with delayed vibrato. The lower register enters late in an endless intro. Filtered stereo reflections spread the keys and pad, while tempo-synced repeats answer the lead. The kick and bass feed the center of the mix.
+
+## Hosted web app
+
+Run `npm ci`, `npm test` and `npm run build` to produce the public site in `dist/`. Serve that directory over HTTPS. The hosting build includes lossless FLAC renders of the two acoustic patches, the pinned browser MP3 encoder, and the installable app shell. The service worker keeps the shell and previously used acoustic notes available offline. Sessions stay in the browser that saved them.
+
+Use **Install app** on supported browsers. In iPhone Safari, open **Share**, then **Add to Home Screen**. On phones the playback controls stay at the bottom while the studio scrolls.
+
+To regenerate the acoustic assets on Debian with FluidSynth, TimGM6mb and FFmpeg installed, run `python3 tools/render_samples.py`. The original SoundFont and notices are in `web-assets/licenses/`.
