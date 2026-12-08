@@ -36,6 +36,10 @@ French house combines four-on-the-floor kicks with offbeat chord and clav stabs.
 
 New Vaporwave arrangements use a 75 BPM pocket, a lightly accented sixteenth-note shaker, extended electric-piano chords and a sustained lead with delayed vibrato. The lower register enters late in an endless intro. Filtered stereo reflections spread the keys and pad, while tempo-synced repeats answer the lead. The kick and bass feed the center of the mix.
 
+Velvet Tines uses three FM operator pairs for the sustained body, pickup harmonics and short hammer attack. Note velocity changes the balance of those components. In Vaporwave, a slow stereo chorus moves the upper instruments around a centered plucked bass. Aurora Drift spreads its detuned oscillators across the stereo field.
+
+The [listening comparison](https://music.hypermanx.com/listen/vaporwave-sound-comparison.mp3) plays the same four bars twice at matched loudness. The updated sound starts at 0:14.
+
 ## Hosted web app
 
 Run `npm ci`, `npm test` and `npm run build` to produce the public site in `dist/`. Serve that directory over HTTPS. The hosting build includes lossless FLAC renders of the two acoustic patches, the pinned browser MP3 encoder, and the installable app shell. The service worker keeps the shell and previously used acoustic notes available offline. Sessions stay in the browser that saved them.

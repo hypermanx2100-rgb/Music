@@ -1,6 +1,6 @@
 const patches = [
   {name:'Aurora Drift', category:'Atmospheric pad', engine:'Wavetable', color:'#aa91fb', knobs:[68,32,54,62]},
-  {name:'Velvet Tines', category:'Electric piano', engine:'FM synthesis', color:'#edab99', knobs:[55,21,32,35]},
+  {name:'Velvet Tines', category:'Electric piano', engine:'Six-operator FM', color:'#edab99', knobs:[55,21,32,35]},
   {name:'Studio Grand', category:'Acoustic piano', engine:'FluidSynth', program:0, color:'#87c7ca', knobs:[76,8,29,38]},
   {name:'Chamber Strings', category:'String ensemble', engine:'FluidSynth', program:48, color:'#c998dd', knobs:[62,28,52,57]},
 ];
@@ -67,13 +67,14 @@ class AudioEngine {
     const tail=.07+release*(pad?1.6:.95),attack=pad?.07+motion*.11:.009,end=start+hold+tail;
     const envelope=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
     filter.type='lowpass'; filter.frequency.value=600+bright**1.5*13500;filter.Q.value=.45;
-    pan.pan.value=Math.sin(note.pitch*1.7)*.32;
+    pan.pan.value=patch.program===undefined?Math.max(-.32,Math.min(.32,(note.pitch-65)/72)):Math.sin(note.pitch*1.7)*.32;
     filter.connect(envelope);envelope.connect(pan);if(track){pan.connect(this.bus(track))}else{pan.connect(this.dry);pan.connect(this.convolver)}
     this.wet.gain.setTargetAtTime(space*.85,c.currentTime,.03);
     const peak=note.velocity*(patch.program===undefined?.115:.85)*(this.vapor&&fm?1.5:1);
     envelope.gain.setValueAtTime(.0001,start);
     envelope.gain.exponentialRampToValueAtTime(peak,start+Math.min(attack,hold/2));
-    envelope.gain.exponentialRampToValueAtTime(peak*(fm?.25:.82),start+hold);
+    const sustain=fm?.30+.42*Math.exp(-hold/1.5):.82;
+    envelope.gain.exponentialRampToValueAtTime(peak*sustain,start+hold);
     envelope.gain.exponentialRampToValueAtTime(.0001,end);
     const sources=[],nodes=[filter,envelope,pan];
     const oscillator=(frequency,type='sine')=>{const o=c.createOscillator();o.type=type;o.frequency.value=frequency;return o};
@@ -83,19 +84,38 @@ class AudioEngine {
       const vibrato=oscillator(4.6),depth=c.createGain();depth.gain.value=motion*11;vibrato.connect(depth).connect(src.detune);
       src.connect(filter);sources.push(src,vibrato);nodes.push(depth);
     }else if(fm){
-      const carrier=oscillator(hz),mod=oscillator(hz*2.002),index=c.createGain();
-      index.gain.setValueAtTime(hz*(this.vapor?1.8+bright*4:.4+bright*2)*note.velocity,start);
-      index.gain.exponentialRampToValueAtTime(this.vapor?hz*.16:.1,start+hold+tail);
-      mod.connect(index).connect(carrier.frequency);
+      // Three parallel FM pairs: the sustained tine, pickup bark and hammer strike.
+      // The two brighter components die away on their own clock, even under a held key.
+      const strike=note.velocity**1.6,nyquist=c.sampleRate*.46;
+      const pair=(ratio,modRatio,level,index,decay,ring)=>{
+        if(hz*ratio>=nyquist)return;
+        const carrier=oscillator(hz*ratio),mod=oscillator(hz*modRatio);
+        const depth=c.createGain(),levelGain=c.createGain();
+        const deviation=Math.min(hz*index,nyquist-hz*ratio);
+        depth.gain.setValueAtTime(deviation,start);
+        depth.gain.setTargetAtTime(hz*.012,start,decay);
+        levelGain.gain.setValueAtTime(level,start);
+        levelGain.gain.setTargetAtTime(level*ring,start,decay*1.7);
+        mod.connect(depth).connect(carrier.frequency);carrier.connect(levelGain).connect(vca);
+        sources.push(carrier,mod);nodes.push(depth,levelGain);
+      };
       const trem=oscillator(4.4),amount=c.createGain(),vca=c.createGain();
-      amount.gain.value=motion*.42;trem.connect(amount).connect(vca.gain);carrier.connect(vca).connect(filter);
-      sources.push(carrier,mod,trem);nodes.push(index,amount,vca);
+      amount.gain.value=motion*.32;trem.connect(amount).connect(vca.gain);vca.connect(filter);
+      pair(1,1,.96,.25+strike*(1.8+bright),.48,.78);
+      pair(2.003,3,.16+strike*.54,.25+bright*strike*3,.20,.12);
+      pair(6.92,1.004,(.04+.31*strike)*(.4+bright),.12+strike*1.2,.048,0);
+      sources.push(trem);nodes.push(amount,vca);
     }else{
       if(!this.table){const r=new Float32Array(30),im=new Float32Array(30);for(let n=1;n<im.length;n++)im[n]=(n%2?1:.36)/n**1.45;this.table=c.createPeriodicWave(r,im)}
+      const open=filter.frequency.value;
+      filter.frequency.setValueAtTime(open*(.34+.16*bright),start);
+      filter.frequency.exponentialRampToValueAtTime(open,start+Math.min(.65,hold*.58));
+      filter.frequency.exponentialRampToValueAtTime(open*.78,start+hold);
       for(const detune of [-1,1]){
         const o=oscillator(hz);o.setPeriodicWave(this.table);o.detune.value=detune*(3+motion*9);
         const drift=oscillator(.21+motion*.36),depth=c.createGain();depth.gain.value=detune*motion*8;
-        drift.connect(depth).connect(o.detune);o.connect(filter);sources.push(o,drift);nodes.push(depth);
+        const side=c.createStereoPanner();side.pan.value=detune*(.35+.45*motion);
+        drift.connect(depth).connect(o.detune);o.connect(side).connect(filter);sources.push(o,drift);nodes.push(depth,side);
       }
     }
     const voice={sources,nodes,envelope};this.voices.add(voice);
@@ -128,6 +148,11 @@ class AudioEngine {
     const source=c.createBufferSource();source.buffer=this.noise;
     return source;
   }
+  grainOffset(note){
+    // Give repeated strikes different slices of the noise buffer, repeatable on export.
+    const step=Math.round(note.beat*96),grain=Math.imul(step+note.pitch,2654435761)>>>0;
+    return .19*grain/4294967296;
+  }
   layer(n,start,hold){
     const c=this.ctx, hz=440*2**((n.pitch-69)/12);
     const env=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
@@ -141,8 +166,9 @@ class AudioEngine {
       sources.push(oscillator);nodes.push(gain);
       return gain;
     };
+    let noiseVoice;
     const noise=(loop=false)=>{
-      const source=this.noiseSource();source.loop=loop;source.connect(filter);sources.push(source);
+      noiseVoice=this.noiseSource();noiseVoice.loop=loop;noiseVoice.connect(filter);sources.push(noiseVoice);
     };
     switch(n.track){
       case 'organ':
@@ -192,7 +218,7 @@ class AudioEngine {
         attack=.002;hold=.055;release=.10;peak=.25;sustain=.32;
         break;
       case 'shaker':
-        noise();filter.type='bandpass';filter.frequency.value=n.velocity>.5?7300:5600;
+        noise();filter.type='bandpass';filter.frequency.value=4400+4900*n.velocity;
         filter.Q.value=.95;pan.pan.value=-.42;attack=.018;hold=.037;release=.047;peak=this.vapor?.68:.43;sustain=.65;
         break;
       case 'keys':
@@ -229,9 +255,14 @@ class AudioEngine {
     env.gain.exponentialRampToValueAtTime(.0001,end);
     const voice={sources,envelope:env};this.voices.add(voice);
     sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...sources,...nodes])node.disconnect()};
-    for(const source of sources){source.start(start);source.stop(end+.01)}
+    for(const source of sources){
+      if(source===noiseVoice&&!noiseVoice.loop)source.start(start,this.grainOffset(n));
+      else source.start(start);
+      source.stop(end+.01);
+    }
   }
   setVaporMix(enabled,beat){
+    if(this.chorusLfo){this.chorusLfo.stop();this.chorusLfo.disconnect();this.chorusLfo=null}
     for(const [bus,input] of this.vaporSends||[])bus.disconnect(input);
     for(const [bus,eq] of this.vaporEQ||[]){
       bus.disconnect(eq);bus.connect(this.dry);
@@ -251,9 +282,16 @@ class AudioEngine {
       delay.delayTime.value=seconds;gain.gain.value=level;pan.pan.value=side;filter.frequency.value=cutoff;
       input.connect(delay).connect(filter).connect(gain).connect(pan).connect(this.dry);
       this.vaporNodes.push(delay,gain,pan,filter);
+      return delay;
     };
-    tap(reflections,.016,-.95,.64,5400);
-    tap(reflections,.029,.95,.56,4700);
+    // Opposing delay modulation gives the upper voices motion around the dry center.
+    this.chorusLfo=c.createOscillator();this.chorusLfo.frequency.value=.23;
+    for(const [seconds,side,level,cutoff] of [[.016,-.95,.55,4800],[.024,.95,.49,4300]]){
+      const delay=tap(reflections,seconds,side,level,cutoff),depth=c.createGain();
+      depth.gain.value=side*.0019;
+      this.chorusLfo.connect(depth).connect(delay.delayTime);this.vaporNodes.push(depth);
+    }
+    this.chorusLfo.start();
     tap(echo,beat*.375,-.78,.40,3900);
     tap(echo,beat*.75,.85,.25,2800);
     this.vaporNodes.push(reflections,echo);
@@ -312,6 +350,18 @@ class AudioEngine {
       const osc=c.createOscillator();osc.type=n.track==='bass'?'triangle':n.track==='arp'?'square':'sine';
       osc.frequency.value=hz;filter.frequency.value=n.track==='bass'?620:n.track==='arp'?1850:6400;
       peak=n.track==='bass'?.42:n.track==='arp'?.09:.16;
+      if(this.vapor&&n.track==='bass'){
+        if(!this.bassString){
+          // Pluck position sets the relative strength of each string harmonic.
+          const partials=Float32Array.from({length:17},(_,k)=>k?Math.sin(k*Math.PI*.19)/k**1.45:0);
+          this.bassString=c.createPeriodicWave(new Float32Array(partials.length),partials);
+        }
+        osc.setPeriodicWave(this.bassString);
+        osc.detune.setValueAtTime(9*n.velocity,start);osc.detune.setTargetAtTime(0,start,.026);
+        filter.frequency.setValueAtTime(880+1150*n.velocity,start);
+        filter.frequency.setTargetAtTime(370+hz,start,.12);
+        filter.Q.value=.62;attack=.012;
+      }
       if(n.hit==='kick'){length=this.vapor?.18:.23;attack=.002;peak=this.vapor?.61:.72;osc.frequency.setValueAtTime(147,start);osc.frequency.exponentialRampToValueAtTime(43,start+.12)}
       if(n.track==='lead'||n.track==='bells'){
         const mod=c.createOscillator(),depth=c.createGain();mod.frequency.value=hz*(n.track==='bells'?2.71:2);
@@ -322,11 +372,17 @@ class AudioEngine {
     }
     const main=noise?sources[0]:sources[sources.length-1];main.connect(filter).connect(env).connect(this.bus(n.track));
     env.gain.setValueAtTime(.0001,start);env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(length/3,attack));
-    if(n.track==='bass'||n.track==='lead')env.gain.setValueAtTime(peak*n.velocity*.78,start+length*.75);
+    if(this.vapor&&n.track==='bass'){
+      env.gain.exponentialRampToValueAtTime(peak*n.velocity*(.40+.40*Math.exp(-hold)),start+length*.82);
+    }else if(n.track==='bass'||n.track==='lead')env.gain.setValueAtTime(peak*n.velocity*.78,start+length*.75);
     env.gain.exponentialRampToValueAtTime(.0001,start+length);
     const voice={sources,envelope:env};this.voices.add(voice);
     main.onended=()=>{this.voices.delete(voice);for(const node of [...sources,filter,env])node.disconnect()};
-    for(const src of sources){src.start(start);src.stop(start+length+.01)}
+    for(const src of sources){
+      if(noise&&src===main)src.start(start,this.grainOffset(n));
+      else src.start(start);
+      src.stop(start+length+.01);
+    }
   }
   silence(){if(!this.ctx)return;this.setVaporMix(false,0);for(const v of this.voices){const t=this.ctx.currentTime;v.envelope.gain.cancelScheduledValues(t);v.envelope.gain.setTargetAtTime(.0001,t,.008);for(const s of v.sources){try{s.stop(t+.04)}catch{}}}}
 }
