@@ -1,10 +1,11 @@
-import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {cp, rm, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const dist = new URL('../dist/', import.meta.url);
 const root = new URL('../', import.meta.url);
 const file = name => new URL(name, root);
 const output = name => new URL(name, dist);
+await rm(dist, {recursive:true, force:true});
 await mkdir(dist, {recursive:true});
 await cp(file('web-assets'), dist, {recursive:true});
 await cp(file('node_modules/lamejs/lame.min.js'), output('lame-1.2.1.min.js'));

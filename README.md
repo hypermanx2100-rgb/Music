@@ -41,3 +41,5 @@ Run `npm ci`, `npm test` and `npm run build` to produce the public site in `dist
 Use **Install app** on supported browsers. In iPhone Safari, open **Share**, then **Add to Home Screen**. On phones the playback controls stay at the bottom while the studio scrolls.
 
 To regenerate the acoustic assets on Debian with FluidSynth, TimGM6mb and FFmpeg installed, run `python3 tools/render_samples.py`. The original SoundFont and notices are in `web-assets/licenses/`.
+
+Production is served by the Cloudflare assets-only Worker `phaseform-music` at https://music.hypermanx.com. To release a tested revision, build the site as above and run `cf deploy ./dist` from the repository root with the owning Cloudflare account selected. The package name selects the production Worker. GitHub stores the source on `main`. Deployments currently run as a separate release step.

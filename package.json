@@ -1,5 +1,5 @@
 {
-  "name": "phaseform-studio",
+  "name": "phaseform-music",
   "version": "1.0.0",
   "private": true,
   "scripts": { "build": "node tools/build.mjs", "test": "node tests/song-form.cjs" },
