@@ -106,7 +106,7 @@ class AudioEngine {
     if(!this.buses.has(track)){
       const gain=this.ctx.createGain();
       gain.connect(this.dry);
-      if(['chords','lead','bells','arp'].includes(track))gain.connect(this.convolver);
+      if(['chords','lead','bells','arp','keys','answer','air','swell'].includes(track))gain.connect(this.convolver);
       this.buses.set(track,gain);
     }
     return this.buses.get(track);
@@ -118,19 +118,88 @@ class AudioEngine {
     if(immediate)gain.setValueAtTime(enabled?1:0,now);
     else gain.setTargetAtTime(enabled?1:0,now,.075);
   }
+  noiseSource(){
+    const c=this.ctx;
+    if(!this.noise){
+      this.noise=c.createBuffer(1,Math.ceil(c.sampleRate*.4),c.sampleRate);
+      const data=this.noise.getChannelData(0);let seed=137;
+      for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1}
+    }
+    const source=c.createBufferSource();source.buffer=this.noise;
+    return source;
+  }
+  layer(n,start,hold){
+    const c=this.ctx, hz=440*2**((n.pitch-69)/12);
+    const env=c.createGain(),filter=c.createBiquadFilter(),pan=c.createStereoPanner();
+    const sources=[],nodes=[env,filter,pan];
+    filter.connect(env).connect(pan).connect(this.bus(n.track));
+    let attack=.012,peak=.13,release=.12,sustain=.65;
+    const tone=(type,freq,level,detune=0)=>{
+      const oscillator=c.createOscillator(),gain=c.createGain();
+      oscillator.type=type;oscillator.frequency.value=freq;oscillator.detune.value=detune;
+      gain.gain.value=level;oscillator.connect(gain).connect(filter);
+      sources.push(oscillator);nodes.push(gain);
+      return gain;
+    };
+    const noise=(loop=false)=>{
+      const source=this.noiseSource();source.loop=loop;source.connect(filter);sources.push(source);
+    };
+    switch(n.track){
+      case 'tamb':
+        // Inharmonic pairs ring above the short band of noise from the strike.
+        for(const freq of [2217,3389,4211])tone('square',freq,.14);
+        noise();filter.type='highpass';filter.frequency.value=3100;pan.pan.value=.32;
+        attack=.002;hold=.055;release=.10;peak=.25;sustain=.32;
+        break;
+      case 'shaker':
+        noise();filter.type='bandpass';filter.frequency.value=n.velocity>.5?7300:5600;
+        filter.Q.value=.95;pan.pan.value=-.42;attack=.018;hold=.037;release=.047;peak=.43;sustain=.65;
+        break;
+      case 'keys':
+        tone('sine',hz,1);tone('sine',hz*1.002,.46);
+        for(const [ratio,level,decay] of [[2.001,.48,.42],[3.006,.24,.22],[6.02,.10,.07]]){
+          const partial=tone('sine',hz*ratio,level);
+          partial.gain.setValueAtTime(level,start);
+          partial.gain.exponentialRampToValueAtTime(.001,start+decay);
+        }
+        filter.frequency.value=4000;pan.pan.value=-.24;attack=.007;release=.48;peak=.17;sustain=.26;
+        break;
+      case 'air':
+        tone('sawtooth',hz,.48,-6);tone('sawtooth',hz,.48,6);
+        filter.frequency.setValueAtTime(550,start);
+        filter.frequency.exponentialRampToValueAtTime(1600,start+hold*.7);
+        pan.pan.value=n.velocity<.4?.48:-.45;attack=Math.min(.8,hold*.45);release=.45;peak=.14;
+        break;
+      case 'answer':
+        tone('triangle',hz,1);filter.frequency.value=2700;
+        pan.pan.value=.28;attack=.018;release=.22;peak=.20;sustain=.51;
+        break;
+      case 'swell':
+        noise(true);filter.type='bandpass';filter.Q.value=.95;
+        filter.frequency.setValueAtTime(370,start);
+        filter.frequency.exponentialRampToValueAtTime(4800,start+hold);
+        pan.pan.setValueAtTime(-.35,start);pan.pan.linearRampToValueAtTime(.35,start+hold);
+        attack=hold*.94;release=.09;peak=.42;sustain=.92;
+        break;
+    }
+    const end=start+hold+release;
+    env.gain.setValueAtTime(.0001,start);
+    env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(attack,hold*.96));
+    env.gain.exponentialRampToValueAtTime(peak*n.velocity*sustain,start+hold);
+    env.gain.exponentialRampToValueAtTime(.0001,end);
+    const voice={sources,envelope:env};this.voices.add(voice);
+    sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...sources,...nodes])node.disconnect()};
+    for(const source of sources){source.start(start);source.stop(end+.01)}
+  }
   event(patch,n,start,hold,knobs){
+    if(['tamb','shaker','air','answer','keys','swell'].includes(n.track))return this.layer(n,start,hold);
     if(n.track==='chords')return this.sound(patch,n,start,hold,knobs,n.track);
     const c=this.ctx, env=c.createGain(),filter=c.createBiquadFilter();
     const noise=n.hit==='hat'||n.hit==='snare',sources=[];
     let length=hold+.07,peak=.12,attack=.008;
     const hz=440*2**((n.pitch-69)/12);
     if(noise){
-      if(!this.noise){
-        this.noise=c.createBuffer(1,c.sampleRate*.4,c.sampleRate);
-        const data=this.noise.getChannelData(0);let seed=137;
-        for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1}
-      }
-      const src=c.createBufferSource();src.buffer=this.noise;
+      const src=this.noiseSource();
       filter.type='highpass';filter.frequency.value=n.hit==='hat'?6800:1400;
       length=n.hit==='hat'?.055:.16;peak=n.hit==='hat'?.15:.36;attack=.002;sources.push(src);
       if(n.hit==='snare'){const body=c.createOscillator();body.frequency.setValueAtTime(190,start);body.frequency.exponentialRampToValueAtTime(100,start+.10);body.connect(env);sources.push(body)}

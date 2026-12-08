@@ -16,10 +16,10 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=35129,variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-let mix={drums:true,bass:true,chords:true,lead:true},held=null,section='Hook',sectionIndex=0;
+let arrangementVersion=2,mix=defaultMix('synthwave'),held=null,section='Hook',sectionIndex=0;
 let invalidateQueue=()=>{};
 const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-const notesFor=(phraseSeed,part)=>arrange($('key').value,+$('length').value,phraseSeed,$('style').value,part);
+const notesFor=(phraseSeed,part)=>arrange($('key').value,+$('length').value,phraseSeed,$('style').value,part,arrangementVersion);
 function mixer(){
   $('pads').replaceChildren();
   for(const [track,enabled] of Object.entries(mix)){
@@ -88,7 +88,7 @@ function drawRoll(){
  for(let i=0;i<total;i++){const x=i*w/total;ctx.fillStyle=i%4===0?'#39343f':'#27242c';ctx.fillRect(x,0,1,h);if(i%4===0&&(w/bars>36||i%8===0)){ctx.fillStyle='#8d849b';ctx.fillText(String(i/4+1).padStart(2,'0'),x+5,4)}}
  for(let y=22;y<h;y+=10){ctx.fillStyle='#24212b';ctx.fillRect(0,y,w,1)}
  const pitches=score.map(n=>n.pitch),low=Math.min(...pitches),range=Math.max(...pitches)-low||1;
- for(const n of score){const x=n.beat*w/total,y=h-6-(n.pitch-low)/range*(h-25);if(!mix[n.track])continue;ctx.fillStyle=({drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95'})[n.track];ctx.fillRect(x+1,y,Math.max(2,n.duration*w/total-2),3)}
+ for(const n of score){const x=n.beat*w/total,y=h-6-(n.pitch-low)/range*(h-25);if(!mix[n.track])continue;ctx.fillStyle=({drums:'#a47fad',bass:'#7b9bb6',chords:'#76648f',lead:'#b8a0e9',arp:'#afcfc7',bells:'#d8bd95',tamb:'#e0b885',shaker:'#c8b99c',keys:'#9dc6cb',air:'#9ba5ce',answer:'#dbb3db',swell:'#8db9bc'})[n.track];ctx.fillRect(x+1,y,Math.max(2,n.duration*w/total-2),3)}
 }
 function paintKnobs(){
  document.querySelectorAll('.knob').forEach((el,i)=>{el.style.setProperty('--angle',knobs[i]*2.7+'deg');el.style.setProperty('--turn',(knobs[i]*2.7-135)+'deg');el.querySelector('input').value=knobs[i];el.querySelector('output').textContent=knobs[i]+'%'});
@@ -192,14 +192,14 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;$('style').value=s.style||'classic';$('mode').value=s.mode||'fixed';mix=s.mix?{...s.mix}:{chords:true};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;$('style').value=s.style||'classic';$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;mix=s.mix?{...s.mix}:{chords:true};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={name:input.value.trim(),patch:patchIndex,knobs,seed,variation,style:$('style').value,mix,mode:$('mode').value,section,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:$('style').value,mix,mode:$('mode').value,section,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
@@ -208,7 +208,7 @@ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.n
 new ResizeObserver(()=>{drawHero();drawRoll()}).observe(document.querySelector('.content'));
 $('style').onchange=()=>{
  const style=styles[$('style').value];
- $('bpm').value=style.bpm;mix={drums:true,bass:true,chords:true,lead:true};variation=1;seed=newSeed();
+ $('bpm').value=style.bpm;arrangementVersion=2;mix=defaultMix($('style').value);variation=1;seed=newSeed();
  usePatch(style.patch);refreshScore();mixer();
 };
 $('mode').onchange=()=>{invalidateQueue();holdUI()};
