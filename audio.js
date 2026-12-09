@@ -40,8 +40,8 @@ class AudioEngine {
       const c=this.ctx=this.context || new AudioContext();
       this.dry=c.createGain(); this.dry.gain.value=.7;
       this.wet=c.createGain(); this.convolver=c.createConvolver();
-      const ir=c.createBuffer(2, c.sampleRate*2.3,c.sampleRate);
-      for(let ch=0;ch<2;ch++){const data=ir.getChannelData(ch);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,3.8)}
+      const ir=this.sharedImpulse||c.createBuffer(2, c.sampleRate*2.3,c.sampleRate);
+      if(!this.sharedImpulse)for(let ch=0;ch<2;ch++){const data=ir.getChannelData(ch);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,3.8)}
       this.convolver.buffer=ir; this.convolver.connect(this.wet);
       this.master=c.createGain(); this.master.gain.value=this.volume;
       const limiter=c.createDynamicsCompressor(); limiter.threshold.value=-12; limiter.ratio.value=6;

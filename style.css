@@ -69,3 +69,5 @@
 @media(max-width:650px){.hero{height:300px}.hero .heroText{padding:15px}.hero h2{font-size:17px}#visualModes{top:45px;right:12px;left:12px;justify-content:flex-end}#visualModes button{min-height:36px;font-size:11px;padding:6px 9px}.hero.expanded #visualModes,.hero:fullscreen #visualModes{top:65px}.hero.expanded .heroText,.hero:fullscreen .heroText{padding:20px}}
 
 .journeyStatus{margin:0 20px 14px;color:#bcaad9;font-size:11px;line-height:1.5;min-height:1.5em}
+
+.takeLine{display:flex;align-items:center;gap:12px;padding:0 16px 16px}.takeLine span{font-size:12px;color:#bcaad9;line-height:1.4}.takeLine button{flex-shrink:0;min-height:42px;border-color:#786195;color:#e7d9ff}

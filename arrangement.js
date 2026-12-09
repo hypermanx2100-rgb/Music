@@ -147,7 +147,8 @@ function chordName(key,degree,style){
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null,options={}){
   const finish=notes=>{
-    const voiced=version>=11?stylePerformance(notes,styleId,seed,section):notes;
+    let voiced=version>=11?stylePerformance(notes,styleId,seed,section):notes;
+    if(version>=13)voiced=takePerformance(voiced,{style:styleId,key,seed,bars,section,index:options.take??0});
     return version>=12?evolvingPerformance(voiced,{style:styleId,key,seed,section,song,...options}):voiced;
   };
   if(catalogProfiles[styleId]){

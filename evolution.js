@@ -52,6 +52,9 @@ function productionProfile(style,seed,section,stage=0){
 function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voiceSeed=seed}){
   const stage=song?.stage||0;
   const production=productionProfile(style,effects?seed:voiceSeed,effects?section:'Hook',effects?stage:0);
+  if(notes.take!==undefined){
+    const take=takeProfile(style,notes.take);production.room*=take.space;production.echo*=take.space;
+  }
   const palette=catalogProfiles[style];
   const colors=palette?[palette.pad,...palette.colors,palette.perc]:
     {synthwave:['air','answer','arp'],vaporwave:['bells','shaker','air'],house:['clav','organ','tamb'],liquid:['keys','shaker','air']}[style];
@@ -74,6 +77,7 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   }
   if(notes.groove)result.groove=notes.groove;
   result.character=style;result.performanceSeed=seed;result.production=production;
+  if(notes.take!==undefined)result.take=notes.take;
   result.key=key;
   return result;
 }

@@ -22,7 +22,7 @@ async function exportGroove(){
   const events=phrase.filter(n=>mix[n.track]).map(n=>applyInstrumentSound(n,soundOverrides));
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;
-  const sound=patch(),settings=[...knobs],rate=44100,studio=studioEnabled,kit=soundOverrides.drums||studioKit(style);
+  const sound=patch(),settings=[...knobs],rate=44100,studio=studioEnabled,kit=currentKit();
   const title=(styles[style]?.name||'Original patch')+' · '+$('key').value+' · '+bpm()+' BPM';
   const name='Phaseform-'+style+'-'+groove.seed+'.'+format;
   button.disabled=true;button.textContent='Rendering…';

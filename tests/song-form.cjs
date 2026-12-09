@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 const context = vm.createContext({});
-for (const file of ['audio.js','style-catalog.js','genre-character.js','evolution.js','arrangement.js']) {
+for (const file of ['audio.js','style-catalog.js','genre-character.js','evolution.js','takes.js','arrangement.js']) {
   vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context);
 }
 const { styles, defaultMix, arrange, cycleForm, advanceSong, restoreMix, instruments, harmonyFor, chordName, nearestVoicing } =
@@ -294,3 +294,31 @@ for(const style of Object.keys(styles)){
   assert.notDeepEqual(productionProfile(style,19,'Hook'),productionProfile(style,821,'Hook'));
 }
 console.log('Verified 1,200 endless transitions: related-key changes after rests, bounded tempo drift, varied production, repeatability and locked controls.');
+
+const {takesFor,takeMix,makeTake}=vm.runInContext('({takesFor,takeMix,makeTake})',context);
+for(const style of Object.keys(styles)){
+  let previous=-1;
+  for(let seed=0;seed<40;seed++){
+    const take=makeTake(style,seed,previous);
+    assert.deepEqual(take,makeTake(style,seed,previous));
+    assert.notEqual(take.index,previous);previous=take.index;
+  }
+  for(let index=0;index<takesFor(style).length;index++){
+    const mix=takeMix(style,index),palette=takesFor(style)[index];
+    assert.ok(Object.keys(mix).every(t=>instruments[t]));
+    for(const part of ['Hook','Build','Bridge','Breakdown','Rest']){
+      const notes=arrange('F major',4,819,style,part,13,{stage:2},{take:index});
+      assert.deepEqual(notes,arrange('F major',4,819,style,part,13,{stage:2},{take:index}));
+      assert.equal(notes.take,index);
+      assert.ok(notes.some(n=>mix[n.track]));
+      assert.ok(notes.every(n=>n.duration>0&&n.beat>=0&&n.beat+n.duration<=16.00001&&Number.isFinite(n.pitch)&&n.velocity>0));
+    }
+    const played=new Set();
+    for(let seed=0;seed<12;seed++)for(const n of arrange('F major',4,seed,style,'Hook',13,{stage:0},{take:index}))played.add(n.track);
+    assert.ok(Object.keys(mix).every(track=>played.has(track)),style+' '+palette.name);
+  }
+}
+const vaporSignatures=new Set();
+for(let take=0;take<4;take++)vaporSignatures.add(JSON.stringify(arrange('F major',4,819,'vaporwave','Hook',13,null,{take}).filter(n=>takeMix('vaporwave',take)[n.track])));
+assert.equal(vaporSignatures.size,4);
+console.log('Verified distinct non-repeating take palettes, playable ensembles, phrase bounds, and repeatable saved takes.');
