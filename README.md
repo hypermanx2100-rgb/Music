@@ -22,6 +22,8 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 
 Live generation uses a Web Audio scheduler. Mobile operating systems can suspend browser timers when the screen locks. The native player for exported recordings provides a separate listening path. Confirm lock-screen behavior on target devices before relying on it for a performance.
 
+On iPhone and iPad, Play activates the media audio session and a shared silent native player to support older Safari audio routing. The actual music continues through Web Audio. Returning to the page retries an interrupted audio context; if the browser requires a gesture, tap Play to resume the same groove. See [playback implementation and checks](docs/playback.md).
+
 
 ## Studio mix
 

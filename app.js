@@ -179,10 +179,10 @@ function updateTransport(){
  $('playhead').style.left=Math.min(100,position/duration()*100)+'%';
  const timeLabel=fmt(position)+' <b>/</b> '+fmt(duration());
  if(lastTimeLabel!==timeLabel){$('time').innerHTML=timeLabel;lastTimeLabel=timeLabel}
- const label=playing?'Pause':'Play';
- if($('play').textContent!==label){$('play').innerHTML='<i>'+icon(playing?'pause':'play')+'</i>'+label;$('play').ariaLabel=label+' sequence'}
+ const label=playing&&audio.ctx?.state==='running'?'Pause':'Play';
+ if($('play').textContent!==label){$('play').innerHTML='<i>'+icon(label==='Pause'?'pause':'play')+'</i>'+label;$('play').ariaLabel=label+' sequence'}
 }
-function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;pendingStyle=null;pendingTake=null;requestStyle=null;paintStyles();if(reset){position=0;queuedSeed=null}invalidateQueue=()=>true;generateLabel();for(const engine of [...retiredAudio.keys()])retireAudio(engine);audio.silence();drawHero();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
+function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;pendingStyle=null;pendingTake=null;requestStyle=null;paintStyles();if(reset){position=0;queuedSeed=null}invalidateQueue=()=>true;generateLabel();for(const engine of [...retiredAudio.keys()])retireAudio(engine);audio.silence();playbackGate.pause();drawHero();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
 function nextPhrase(){
   if(queuedSeed!==null){
     const intro=$('mode').value==='endless'&&arrangementVersion>=3;
@@ -233,6 +233,7 @@ async function start(){
         new Promise(resolve=>setTimeout(resolve,180))]);
     }
     if(request!==token)return;
+    audio.ctx.onstatechange=()=>{if(playing)updateTransport()};
     audio.soundDesignEnabled=soundDesignEnabled;
     audio.setVaporMix(styleId==='vaporwave'&&arrangementVersion>=4,seconds);
     audio.setStudio(styleId,studioEnabled,seed,seconds);
@@ -321,7 +322,7 @@ async function start(){
       frame=requestAnimationFrame(tick);
     }
     schedule();timer=setInterval(schedule,40);frame=requestAnimationFrame(tick);musicVisualizer.start();
-  }catch(err){if(request===token){stop();notify('Playback could not start. Check the selected instrument and try again.')}console.error(err)}
+  }catch(err){if(request===token){stop();notify(err.message==='Tap Play to restore audio.'?err.message:'Audio could not start. Tap Play to try again.')}console.error(err)}
 }
 function refreshScore(){
   stop();freshOnPlay=false;resetPhrase();
@@ -332,7 +333,7 @@ function resetPhrase(){
 }
 function usePatch(index,values){stop();setPatch(index,values);mixer()}
 function setPatch(index,values){patchIndex=index;knobs=values?[...values]:[...patch().knobs];$('patchTitle').textContent=patch().name;$('category').textContent=patch().category;$('synth').textContent=patch().engine;$('patchCount').textContent=String(index+1).padStart(2,'0')+' / 04';paintKnobs();drawHero()}
-$('play').onclick=()=>playing?stop(false):start();
+$('play').onclick=()=>playing&&audio.ctx?.state==='running'?stop(false):start();
 $('stop').onclick=()=>{
   stop();freshOnPlay=!held&&styleId!=='classic';
   $('journeyStatus').textContent=freshOnPlay?'Next Play starts a new performance.':'Held groove · '+$('key').value;
@@ -372,10 +373,10 @@ $('audition').onclick=async()=>{
    }else audio.sound(p,notes[0],when,1.45,knobs);
    $('audition').innerHTML='<i>'+icon('wave')+'</i>Playing';
    auditionTimer=setTimeout(()=>{
-     audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';
+     audio.silence();playbackGate.pause();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';
    },2700);
  }
- catch{if(request===token)notify('This instrument could not load. Try again.')}
+ catch{if(request===token){stop();notify('This instrument could not load. Try again.')}}
 };
 $('key').onchange=()=>{$('modulate').checked=false;refreshScore()};
 $('length').onchange=refreshScore;$('bpm').onchange=()=>{tempoHome=bpm();$('bpm').value=tempoHome;$('drift').checked=false;refreshScore()};
@@ -531,7 +532,19 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hero.classList.cont
 // suspension when a phone locks its screen.
 $('recordedAudio').onplay=()=>{stop();mediaSource='recording'};
 $('repeatRecording').onchange=()=>{$('recordedAudio').loop=$('repeatRecording').checked};
-if('audioSession' in navigator){try{navigator.audioSession.type='playback'}catch{}}
+// Recover a browser interruption without generating a new take or changing the mix.
+let audioRecovery=null;
+async function recoverAudio(){
+ if(document.hidden||!playing||audio.ctx?.state==='running'||audioRecovery)return;
+ const engine=audio,request=token;
+ audioRecovery=playbackGate.unlock(engine.ctx);
+ try{await audioRecovery}catch{
+  if(request===token&&playing){stop(false);notify('Audio was interrupted. Tap Play to resume.')}
+ }finally{audioRecovery=null;if(playing)updateTransport()}
+}
+document.addEventListener('visibilitychange',recoverAudio);
+window.addEventListener('pageshow',recoverAudio);
+window.addEventListener('focus',recoverAudio);
 if('mediaSession' in navigator){
  navigator.mediaSession.metadata=new MediaMetadata({title:'Phaseform',artist:'Sound Studio'});
  navigator.mediaSession.setActionHandler('play',()=>mediaSource==='recording'?$('recordedAudio').play():start());
