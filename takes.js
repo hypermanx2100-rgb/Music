@@ -24,7 +24,8 @@ function takesFor(style,version=13){
  ];
 }
 function takeProfile(style,index,version=13){return takesFor(style,version)[index]||takesFor(style,version)[0]}
-function makeTake(style,seed,previous=-1,version=13){
+function makeTake(style,seed,previous=-1,version=13,options={}){
+ if(version>=16)return performanceTake(style,seed,previous,options);
  const choices=takesFor(style,version).map((_,i)=>i).filter(i=>i!==previous);
  const index=choices[cycleHash(seed,9101)%choices.length],profile=takeProfile(style,index,version);
  const major=keyList[genreCharacter[style].key][1];
@@ -32,8 +33,8 @@ function makeTake(style,seed,previous=-1,version=13){
  const [lo,hi]=profile.range||grooves[style].range;
  return {index,seed,key:keys[cycleHash(seed,9102)%keys.length],bpm:lo+cycleHash(seed,9103)%(hi-lo+1)};
 }
-function takeMix(style,index,version=13){
- const parts=takeProfile(style,index,version).parts;
+function takeMix(style,index,version=13,energy=1){
+ const parts=version>=16?performanceProfile(style,index,energy).parts:takeProfile(style,index,version).parts;
  return Object.fromEntries(parts.map(t=>[t,true]));
 }
 function takePerformance(notes,{style,key,seed,bars,section,index,version=13,song}){

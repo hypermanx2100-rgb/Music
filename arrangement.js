@@ -146,6 +146,7 @@ function chordName(key,degree,style,harmony=catalogProfiles[style]?.harmony){
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null,options={}){
+  if(version>=16&&styleId!=='classic')return composePerformance({style:styleId,key,bars,seed,section,song,take:options.take??0,...options});
   if(version>=15&&styleId!=='classic'){
     const source=arrange(key,bars,seed,styleId,section,14,song,options);
     return structuredScore(source,{style:styleId,key,bars,seed,section,song,take:options.take??0});
@@ -410,7 +411,8 @@ function cycleHash(seed,salt){
   x=Math.imul(x^(x>>>16),0x45d9f3b);
   return (x^(x>>>16))>>>0;
 }
-function cycleForm(seed,version=5,style='synthwave'){
+function cycleForm(seed,version=5,style='synthwave',energy=1){
+  if(version>=16)return performanceForm(style,seed,energy);
   if(version>=15)return structuredForm(style,seed);
   const pick=cycleHash(seed,19);
   if(version>=6)return ['Hook',...(pick&1?['Build','Hook']:[]),
@@ -418,8 +420,8 @@ function cycleForm(seed,version=5,style='synthwave'){
   return ['Intro',...(pick&1?['Build']:[]),'Hook',...(pick&2?['Hook']:[]),
     pick&4?'Bridge':'Breakdown',...(pick&8?['Build']:[]),'Hook','Rest'];
 }
-function advanceSong(seed,song,style,version=5){
-  const stage=song.stage+1,form=cycleForm(seed,version,style);
+function advanceSong(seed,song,style,version=5,energy=1){
+  const stage=song.stage+1,form=cycleForm(seed,version,style,song.energy??energy);
   if(stage<form.length)return {seed,song:{...song,stage},section:form[stage]};
   return {seed:cycleHash(seed,613),section:version>=6?'Hook':'Intro',song:{stage:0,carry:songTone(seed),voice:cycleVoice(style,seed),lastBuild:buildMethod(seed,song)}};
 }

@@ -2,6 +2,6 @@
   "name": "phaseform-music",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "build": "node tools/build.mjs", "test": "node tests/song-form.cjs && node tests/musical-form.cjs && node tests/genre-takes.cjs && node tests/tone-design.cjs && node tests/playback.cjs && node tests/studio-export.cjs" },
+  "scripts": { "build": "node tools/build.mjs", "test": "node tests/song-form.cjs && node tests/musical-form.cjs && node tests/performance.cjs && node tests/genre-takes.cjs && node tests/tone-design.cjs && node tests/playback.cjs && node tests/studio-export.cjs" },
   "dependencies": { "lamejs": "1.2.1" }
 }

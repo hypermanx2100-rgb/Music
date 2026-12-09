@@ -65,7 +65,7 @@ def render(program, note, velocity):
 
 class Studio(SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        public = {"fm-engine.js", "musical-form.js", "index.html", "playback.js", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "evolution.js", "genre-takes.js", "takes.js", "visualizer.js", "arrangement.js", "groove-voices.js", "tone-design.js", "app.js", "style.css", "export.js"}
+        public = {"performance.js", "fm-engine.js", "musical-form.js", "index.html", "playback.js", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "evolution.js", "genre-takes.js", "takes.js", "visualizer.js", "arrangement.js", "groove-voices.js", "tone-design.js", "app.js", "style.css", "export.js"}
         route = urlparse(path).path
         name = "index.html" if route == "/" else route[1:]
         if name in {"vendor/msfa/" + f.name for f in (ROOT / "web-assets/vendor/msfa").iterdir()}:

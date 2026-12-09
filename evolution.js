@@ -8,14 +8,15 @@ function relatedKeys(key){
     return mode===major?[5,7].includes(distance):distance===(major?9:3);
   });
 }
-function journeyStep({style,seed,song,key,tempo,home,drift,modulate,version=12}){
-  const next=advanceSong(seed,song||{stage:0},style,version);
+function journeyStep({style,seed,song,key,tempo,home,drift,modulate,version=12,energy=1}){
+  const next=advanceSong(seed,song||{stage:0},style,version,energy);
   let nextKey=key,nextHome=home;
   if(next.seed!==seed){
     const cycle=(song?.cycle||0)+1,sinceKey=(song?.sinceKey||0)+1;
     next.song={...next.song,cycle,sinceKey,lastKey:song?.lastKey};
     if(drift){
-      const [lo,hi]=grooves[style].range,target=startingTempo(style,next.seed);
+      const [lo,hi]=version>=16?performanceStyles[style].ranges[intensityIndex(energy)]:grooves[style].range;
+      const target=version>=16?lo+cycleHash(next.seed,16420)%(hi-lo+1):startingTempo(style,next.seed);
       nextHome=clamp(home+clamp(target-home,-6,6),lo,hi);
     }
     if(modulate&&(sinceKey>=2||cycleHash(next.seed,723)%3!==0)){
@@ -29,7 +30,7 @@ function journeyStep({style,seed,song,key,tempo,home,drift,modulate,version=12})
     }
   }
   return {...next,key:nextKey,home:nextHome,
-    tempo:drift?sectionTempo(style,next.section,nextHome,tempo):tempo};
+    tempo:drift?(version>=16?performanceTempo(style,energy,next.section,nextHome,tempo):sectionTempo(style,next.section,nextHome,tempo)):tempo};
 }
 function productionProfile(style,seed,section,stage=0){
   const unit=salt=>cycleHash(seed,salt)/4294967296;
@@ -55,7 +56,7 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   if(notes.take!==undefined){
     const take=takeProfile(style,notes.take,notes.takeVersion);production.room*=take.space;production.echo*=take.space;
   }
-  const palette=notes.takeVersion>=14?takeProfile(style,notes.take,notes.takeVersion):catalogProfiles[style];
+  const palette=notes.takeVersion>=16?performanceProfile(style,notes.take,notes.intensity):notes.takeVersion>=14?takeProfile(style,notes.take,notes.takeVersion):catalogProfiles[style];
   const colors=palette?[palette.pad,...palette.colors,palette.perc]:
     {synthwave:['air','answer','arp'],vaporwave:['bells','shaker','air'],house:['clav','organ','tamb'],liquid:['keys','shaker','air']}[style];
   const resting=colors[cycleHash(seed,8300+stage)%colors.length];
