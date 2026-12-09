@@ -135,7 +135,9 @@ class AudioEngine {
     }
     return this.buses.get(track);
   }
-  input(track){return this.groove?.equalizers.get(track)||this.bus(track)}
+  toneInput(track,destination){return this.toneStage?.input(track,destination)||destination}
+  input(track){return this.toneInput(track,this.groove?.equalizers.get(track)||this.bus(track))}
+  setSoundDesign(enabled){this.soundDesignEnabled=enabled;this.toneStage?.setEnabled(enabled)}
   setStudio(style,enabled,seed=0,beat=.5){
     this.stage?.dispose();this.stage=null;
     if(enabled&&style!=='classic'){
@@ -144,6 +146,8 @@ class AudioEngine {
   }
   beginPhrase(score,patch,origin,beat){
     this.characterStyle=score.character;this.phraseBeat=beat;
+    if(toneSpaces[score.character])this.toneStage??=new ToneStage(this,score.character,beat);
+    this.toneStage?.tempo(beat,origin);
     if(this.stage){this.stage.beat=beat;this.stage.seed=score.performanceSeed??score.groove?.seed??this.stage.seed}
     if(this.stage)this.stage.phrase(score,origin,beat);
     if(!score.groove)return;
@@ -401,6 +405,7 @@ class AudioEngine {
     }
   }
   setVaporMix(enabled,beat){
+    this.toneStage?.dispose();this.toneStage=null;
     this.setStudio(null,false);
     if(this.groove){this.groove.dispose();this.groove=null}
     this.echoTaps=null;this.hall=null;
@@ -468,7 +473,7 @@ class AudioEngine {
     envelope.gain.exponentialRampToValueAtTime(.20*n.velocity,start+hold);
     envelope.gain.exponentialRampToValueAtTime(.0001,end);
     pan.pan.value=-.10;octave.connect(octaveGain).connect(filter);core.connect(filter);reed.connect(reedGain).connect(filter);
-    filter.connect(envelope).connect(pan).connect(this.bus('lead'));
+    filter.connect(envelope).connect(pan).connect(this.input('lead'));
     const sources=[core,reed,octave,vibrato],voice={sources,envelope};
     this.voices.add(voice);
     core.onended=()=>{this.voices.delete(voice);for(const node of [...sources,reedGain,octaveGain,depth,filter,envelope,pan])node.disconnect()};
@@ -575,12 +580,12 @@ class AudioEngine {
       if(keys&&ratio>1){
         const decay=(n.voice==='garageKeys'?.11:.21)/Math.sqrt(ratio);
         gain.gain.setValueAtTime(level*(.7+n.velocity*.65)*(design?.strike??1),start);
-        gain.gain.setTargetAtTime(level*.06,start+.006,decay);
+        gain.gain.setTargetAtTime(level*design.harmonicBody,start+.006,decay);
       }
       if(keys&&ratio===1&&type==='sine'){
         const hammer=c.createOscillator(),depth=c.createGain();hammer.frequency.value=hz;
         depth.gain.setValueAtTime(hz*(n.voice==='dustyKeys'?.24:.48)*( .45+n.velocity*n.velocity)*(design?.strike??1),start);
-        depth.gain.setTargetAtTime(hz*.014,start,.16);
+        depth.gain.setTargetAtTime(hz*design.keyBody,start,.20);
         hammer.connect(depth).connect(osc.frequency);sources.push(hammer);nodes.push(depth);
       }
       osc.connect(gain);

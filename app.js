@@ -468,7 +468,7 @@ function paintSoundDesign(){
  $('genreToneStatus').textContent=available?(soundDesignEnabled?'On · '+toneStyles[styleId].description:'Off · Current sound. Switch on to compare the same groove.'):'Available with a music style.';
 }
 function setSoundDesign(enabled){
- soundDesignEnabled=enabled;audio.soundDesignEnabled=enabled;paintSoundDesign();
+ soundDesignEnabled=enabled;audio.setSoundDesign(enabled);paintSoundDesign();
 }
 $('genreTone').onchange=()=>setSoundDesign($('genreTone').checked);
 $('sounds').onclick=()=>{

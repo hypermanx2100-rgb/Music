@@ -56,7 +56,7 @@ class GrooveVoices {
   track(track){
     const engine=this.engine,bus=engine.bus(track);
     const input=this.filter('highpass',track==='arp'?200:this.vapor?94:118);
-    input.connect(this.equalizers.get(track)||bus);
+    input.connect(engine.toneInput(track,this.equalizers.get(track)||bus));
     this.inputs.set(track,input);
     // All returns pass through the same instrument fader as the dry signal.
     const send=this.filter('highpass',track==='arp'?450:320);
@@ -100,6 +100,7 @@ class GrooveVoices {
   }
   play(n,start,hold,knobs){
     const c=this.ctx,p=this.patch,arp=n.track==='arp',tine=n.color==='tine';
+    const design=this.engine.soundDesignEnabled?toneSettings(this.engine.characterStyle,n,hold,this.engine.phraseBeat):null;
     const hz=440*2**((n.pitch-69)/12),v=n.velocity;
     const defaults=patches[this.vapor?1:0].knobs;
     const [brightness,motion,,release]=knobs.map((x,i)=>(x-defaults[i])/100);
@@ -127,7 +128,7 @@ class GrooveVoices {
     const fm=(carrier,ratio,index,decay)=>{
       const mod=osc('sine',hz*ratio),depth=this.gain(0);
       depth.gain.setValueAtTime(hz*index,start);
-      depth.gain.setTargetAtTime(hz*index*.034,start,decay);
+      depth.gain.setTargetAtTime(design?.keyBody?hz*Math.max(index*.034,design.keyBody):hz*index*.034,start,decay);
       mod.connect(depth).connect(carrier.frequency);nodes.push(depth);
     };
     const strike=(type,ratio,level,decay)=>{
@@ -176,10 +177,7 @@ class GrooveVoices {
     env.gain.setTargetAtTime(peak*body,crest,decay);
     env.gain.setValueAtTime(peak*(body+(1-body)*Math.exp(-(end-crest)/decay)),end);
     env.gain.exponentialRampToValueAtTime(.00001,stop);
-    if(this.engine.soundDesignEnabled){
-      const settings=toneSettings(this.engine.characterStyle,n,hold,this.engine.phraseBeat);
-      if(settings)stop=applyToneEnvelope(f,env,{start,hold,peak,baseSustain:body,settings,brightness:bright,tailScale:2**(release*2),sampleRate:c.sampleRate});
-    }
+    if(design)stop=applyToneEnvelope(f,env,{start,hold,peak,baseSustain:body,settings:design,brightness:bright,tailScale:2**(release*2),sampleRate:c.sampleRate});
     const voice={sources,envelope:env};this.engine.voices.add(voice);
     sources[0].onended=()=>{
       this.engine.voices.delete(voice);
