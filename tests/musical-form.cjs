@@ -29,3 +29,13 @@ const vapor=arrange('D minor',8,4581,'vaporwave','Hook',15,{stage:0},{take:0});
 assert(vapor.some(n=>n.duration>4),'sustained harmony carries across bar lines');
 const forms=new Set(Object.keys(styles).map(style=>JSON.stringify(cycleForm(4581,15,style))));assert(forms.size>=4,'genre-specific form');
 console.log('Verified '+count+' structured arrangements, genre forms, playable rests, phrase bounds, harmonic labels, sustained ties and reproducibility.');
+
+for(const style of ['synthwave','vaporwave','house','liquid']){
+ const melodies=new Set();
+ for(let seed=0;seed<50;seed++){
+  const score=arrange('D minor',4,seed,style,'Hook',15,{stage:0},{take:0});
+  melodies.add(JSON.stringify(score.filter(n=>n.track==='lead').map(n=>[n.beat,n.pitch,n.duration])));
+ }
+ assert(melodies.size>=40,style+' melodic variety at the same key, tempo and palette');
+}
+console.log('Verified melodic variety without relying on tempo, key or instrument changes.');

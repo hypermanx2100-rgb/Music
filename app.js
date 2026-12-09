@@ -582,7 +582,7 @@ function paintFM(){
 async function setFM(enabled,prepare=true){
  fmEnabled=enabled;audio.fmEnabled=enabled;$('fmEngine').checked=enabled;
  if(!enabled)audio.fm?.panic();
- if(enabled&&prepare&&audio.ctx){await audio.prepare(patch(),score.filter(n=>n.track==='chords'))}
+ if(enabled&&prepare&&playing){await audio.prepare(patches[1],[])}
  paintFM();
 }
 $('fmEngine').onchange=()=>setFM($('fmEngine').checked);

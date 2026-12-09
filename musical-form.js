@@ -79,17 +79,28 @@ function structuredScore(source,{style,key,bars,seed,section,song,take}){
  // A reproducible question / answer motif with a cadence, rather than a fresh
  // random melody on each bar. Its rhythm belongs to the selected genre/palette.
  const exemplar=source.find(n=>n.track==='lead')||{voice:profile.lead,velocity:.59};
- const contours=[[0,2,4,2],[4,2,0,2],[0,4,2,6],[2,0,4,2]];
- const motif=contours[cycleHash(seed,15020)%contours.length];
+ // A bounded melodic walk supplies many motifs, with the palette's contour
+ // acting as an influence rather than a fixed tune. Recall it on every hook.
+ const motif=[];
+ for(let i=0;i<6;i++){
+  const pick=cycleHash(seed,15020+i*73+take*31);
+  const anchor=profile.contour?.[i]??[0,2,4,6][pick%4];
+  const previous=motif[i-1]??anchor;
+  motif.push(i===0||pick%3===0?anchor:Math.max(0,Math.min(9,previous+[-2,-1,1,2][pick%4])));
+ }
  const rhythms=family==='drift'?[[.5,2.5],[1,3]]:family==='club'?[[.5,1.75,3],[.75,2.5,3.25]]:
   family==='breakbeat'?[[.25,1.5,2.75],[.5,1.75,3.25]]:family==='intimate'?[[.5,2],[.75,2.5]]:[[0,1.5,2.5],[.5,1.75,3]];
- const rhythm=rhythms[cycleHash(seed,15021)%rhythms.length];
+ let rhythm=profile.melody?profile.melody.map(step=>step/4):[...rhythms[cycleHash(seed,15021)%rhythms.length]];
+ // Keep the take's groove while allowing a pickup or an omitted inner note.
+ rhythm=rhythm.filter((_,i)=>i===0||i===rhythm.length-1||cycleHash(seed,15040+i)%4!==0);
+ if(cycleHash(seed,15041)%3===0&&rhythm[0]>.25)rhythm[0]-=.25;
+ if(profile.swing)rhythm=rhythm.map(beat=>beat+(Math.round(beat*4)%4===2?profile.swing:0));
  for(let bar=0;bar<bars;bar++){
   const phase=bar%4,last=bar===bars-1;
   if(quiet||(build&&bar<bars-1)||phase===1)continue;
   const answerBar=phase===3,steps=answerBar?[2.5]:rhythm;
   for(const [i,offset] of steps.entries()){
-   let interval=motif[i%motif.length];if(bridge)interval=4-interval;
+   let interval=motif[(i+(phase===2?2:0))%motif.length];if(bridge)interval=4-interval;
    if(last||answerBar)interval=cycleHash(seed,15022)%2?2:0;
    let pitch=60+tone(plan[bar]+interval);while(pitch>84)pitch-=12;
    const maxGate=family==='drift'?2.6:family==='intimate'?1.1:profile.leadGate?profile.leadGate/4:.7;
