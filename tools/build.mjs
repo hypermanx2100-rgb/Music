@@ -11,9 +11,9 @@ await cp(file('web-assets'), dist, {recursive:true});
 await cp(file('node_modules/lamejs/lame.min.js'), output('lame-1.2.1.min.js'));
 await cp(file('node_modules/lamejs/LICENSE'), output('licenses/lamejs-LICENSE.txt'));
 const shell = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
-  '/icons/apple-touch-icon.png','/mp3-worker.js','/lame-1.2.1.min.js'];
+  '/icons/apple-touch-icon.png','/studio-export-1.js','/lame-1.2.1.min.js'];
 let html = (await readFile(file('index.html'),'utf8')).replace('<html lang="en">','<html lang="en" data-hosted>');
-for (const name of ['app.js','audio.js','export.js','style-catalog.js','arrangement.js','groove-voices.js','style.css']){
+for (const name of ['app.js','audio.js','export.js','style-catalog.js','arrangement.js','groove-voices.js','studio-mix.js','style.css']){
   const data=await readFile(file(name));
   const hash=createHash('sha256').update(data).digest('hex').slice(0,12);
   const versioned=name.replace('.', '.'+hash+'.');

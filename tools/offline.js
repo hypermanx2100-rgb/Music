@@ -18,7 +18,7 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fetch(request).catch(()=>caches.match('/')));
     return;
   }
-  if(shell.includes(url.pathname)||url.pathname.startsWith('/voice/')){
+  if(shell.includes(url.pathname)||url.pathname.startsWith('/voice/')||url.pathname.startsWith('/audio/kit-1-')){
     event.respondWith((async()=>{
       const cache=await caches.open(cacheName),hit=await cache.match(request);
       if(hit)return hit;

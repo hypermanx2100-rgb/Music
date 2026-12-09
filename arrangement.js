@@ -146,7 +146,11 @@ function chordName(key,degree,style){
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
-  if(catalogProfiles[styleId])return arrangeCatalog(key,bars,seed,styleId,section,song);
+  if(catalogProfiles[styleId]){
+    const notes=arrangeCatalog(key,bars,seed,styleId,section,song);
+    if(version>=10)notes.performanceSeed=seed;
+    return notes;
+  }
   const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId,version):null;
   const tune=makeScore(key,bars,seed,plan);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
@@ -207,6 +211,7 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     voiced.groove={style:styleId,seed,windows};
     if(ambient)voiced.groove.hall=true;
   }
+  if(version>=10)voiced.performanceSeed=seed;
   return voiced;
 }
 

@@ -201,3 +201,24 @@ for(const [role,ids] of Object.entries(selectableSounds)){
 }
 assert.equal(Object.keys(validSounds({bass:'missing',drums:'acid'})).length,0);
 console.log('Verified 20 selectable styles, ten playable parts for each added style, sound choices and distinct score patterns.');
+
+vm.runInContext(readFileSync(join(__dirname,'..','studio-mix.js'),'utf8'),context);
+const kitFor=vm.runInContext('studioKit',context);
+for(const style of Object.keys(styles)){
+  const kit=kitFor(style);
+  assert.ok(catalogKits[kit]);
+  const score9=arrange('F major',4,103,style,'Hook',9);
+  const score10=arrange('F major',4,103,style,'Hook',10);
+  assert.equal(score10.performanceSeed,103);
+  assert.equal(JSON.stringify(score9),JSON.stringify(score10));
+}
+for(const kit of Object.keys(catalogKits)){
+  // The playback offsets depend on the sample count of all twelve FLAC slots.
+  const bank=readFileSync(join(__dirname,'..','web-assets','audio','kit-1-'+kit+'.flac'));
+  assert.equal(bank.toString('ascii',0,4),'fLaC');
+  const stream=bank.readBigUInt64BE(18);
+  assert.equal(Number(stream>>44n),32000);
+  assert.equal(Number(stream>>41n&7n)+1,2);
+  assert.equal(Number(stream&0xfffffffffn),12*16384);
+}
+console.log('Verified the new and legacy scores play the same composition and every stereo kit has twelve complete strikes.');

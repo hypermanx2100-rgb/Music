@@ -16,11 +16,17 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with its own instrument selection. **Add instrument** brings in additional parts for that style. The active patch supplies the chords. In new sessions, **Sounds** lets you change the bass voice, lead voice or drum kit. Your choices apply on the next note and follow saved sessions and MP3 exports.
 3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** opens directly on the groove, then visits a bridge or breakdown, a returning hook and a rest. With **Let tempo follow sections** enabled, the pace changes by up to two BPM at a phrase boundary. Fixed phrases and held grooves keep a steady tempo. Entering a BPM sets a fixed pace.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
-5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. **Export MP3** renders the current mix of the held hook or current phrase offline, then encodes it as stereo MP3. The exported groove also has a native audio player with a Repeat option for listening on a phone.
+5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. Choose **MP3** or **WAV · 24-bit** under **Format** and tap **Export** to render the held hook or current phrase in stereo at 44.1 kHz. File encoding runs in a worker. The exported groove also has a native audio player with a Repeat option for listening on a phone.
 6. Use the expand button on the patch artwork for a fullscreen audio-reactive visualizer.
 
 Live generation uses a Web Audio scheduler. Mobile operating systems can suspend browser timers when the screen locks. The native player for exported recordings provides a separate listening path. Confirm lock-screen behavior on target devices before relying on it for a performance.
 
+
+## Studio mix
+
+New sessions open with **Sounds → Studio mix** enabled. Switch it off during playback to compare the same notes in the original mix. Stereo kits have two velocity layers and two strikes per layer, with separate drumhead, wire, cymbal and room components. Short, filtered stereo reflections give melodic parts depth. In the dance styles a kick briefly ducks the backing instruments; muting the drums releases the backing. The mode is saved with the session.
+
+Each kit downloads on demand and is cached for offline playback after use. Synthesized hits cover an unavailable kit. To rebuild the original drum banks, run `python3 tools/render_studio_drums.py` with NumPy, SciPy and FFmpeg installed.
 
 ## Style families
 

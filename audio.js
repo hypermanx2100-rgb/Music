@@ -34,7 +34,7 @@ function makeScore(key, bars, seed, harmonicPlan) {
   return notes.sort((a,b)=>a.beat-b.beat);
 }
 class AudioEngine {
-  constructor(context=null) {this.context=context; this.buses=new Map(); this.samples=new Map(); this.voices=new Set(); this.volume=.7}
+  constructor(context=null) {this.context=context; this.buses=new Map(); this.muted=new Set(); this.samples=new Map(); this.voices=new Set(); this.volume=.7}
   async ready(){
     if(!this.ctx){
       const c=this.ctx=this.context || new AudioContext();
@@ -136,15 +136,27 @@ class AudioEngine {
     return this.buses.get(track);
   }
   input(track){return this.groove?.equalizers.get(track)||this.bus(track)}
+  setStudio(style,enabled,seed=0,beat=.5){
+    this.stage?.dispose();this.stage=null;
+    if(enabled&&style!=='classic'){
+      this.stage=new StudioMix(this,style);this.stage.seed=seed;this.stage.beat=beat;
+    }
+  }
   beginPhrase(score,patch,origin,beat){
+    if(this.stage){this.stage.beat=beat;this.stage.seed=score.performanceSeed??score.groove?.seed??this.stage.seed}
     if(!score.groove)return;
     this.groove??=new GrooveVoices(this,score.groove.style,patch);
     if(score.groove.hall&&!this.hall)this.connectVaporHall();
     this.groove.phrase(score.groove,origin,beat);
   }
   fade(track,enabled,immediate=false){
+    if(enabled)this.muted.delete(track);else this.muted.add(track);
     if(!this.ctx)return;
     const gain=this.bus(track).gain,now=this.ctx.currentTime;
+    if(track==='drums'&&!enabled&&this.stage?.duck){
+      this.stage.duck.gain.cancelScheduledValues(now);
+      this.stage.duck.gain.setTargetAtTime(1,now,.025);
+    }
     gain.cancelScheduledValues(now);
     if(immediate)gain.setValueAtTime(enabled?1:0,now);
     else gain.setTargetAtTime(enabled?1:0,now,.075);
@@ -386,6 +398,7 @@ class AudioEngine {
     }
   }
   setVaporMix(enabled,beat){
+    this.setStudio(null,false);
     if(this.groove){this.groove.dispose();this.groove=null}
     this.echoTaps=null;this.hall=null;
     if(this.chorusLfo){this.chorusLfo.stop();this.chorusLfo.disconnect();this.chorusLfo=null}
@@ -492,6 +505,7 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.012)}
   }
   event(patch,n,start,hold,knobs){
+    if(this.stage&&n.track==='drums'&&this.stage.drum(n,start))return;
     if(n.voice)return this.catalogNote(n,start,hold);
     if(this.groove?.inputs.has(n.track)){
       if(n.track==='chords')this.wet.gain.setTargetAtTime(knobs[2]*.0085,this.ctx.currentTime,.03);
@@ -582,6 +596,7 @@ class AudioEngine {
     }
   }
   releaseVoices(when){
+    this.stage?.release(when);
     for(const {envelope,sources} of this.voices){
       if(envelope.gain.cancelAndHoldAtTime)envelope.gain.cancelAndHoldAtTime(when);
       else envelope.gain.cancelScheduledValues(when);
