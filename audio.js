@@ -34,7 +34,7 @@ function makeScore(key, bars, seed, harmonicPlan) {
   return notes.sort((a,b)=>a.beat-b.beat);
 }
 class AudioEngine {
-  constructor(context=null) {this.context=context; this.buses=new Map(); this.muted=new Set(); this.samples=new Map(); this.voices=new Set(); this.volume=.7}
+  constructor(context=null) {this.context=context; this.buses=new Map(); this.muted=new Set(); this.samples=new Map(); this.voices=new Set(); this.volume=.7;this.reverbEnabled=true;this.reverbAmount=50}
   async ready(){
     if(!this.ctx){
       const c=this.ctx=this.context || new AudioContext();
@@ -43,13 +43,27 @@ class AudioEngine {
       const ir=this.sharedImpulse||c.createBuffer(2, c.sampleRate*2.3,c.sampleRate);
       if(!this.sharedImpulse)for(let ch=0;ch<2;ch++){const data=ir.getChannelData(ch);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,3.8)}
       this.convolver.buffer=ir; this.convolver.connect(this.wet);
+      // One return controls convolution, studio reflections and the Vaporwave
+      // hall without changing their genre-specific sends or the direct sound.
+      this.reverbReturn=c.createGain();this.reverbReturn.gain.value=this.reverbEnabled?this.reverbAmount/50:0;
+      this.roomReturn=c.createGain();this.roomReturn.gain.value=this.dry.gain.value;
+      this.roomReturn.connect(this.reverbReturn);this.wet.connect(this.reverbReturn);
       this.master=c.createGain(); this.master.gain.value=this.volume;
       const limiter=c.createDynamicsCompressor(); limiter.threshold.value=-12; limiter.ratio.value=6;
-      this.dry.connect(limiter);this.wet.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.45;this.analyser.minDecibels=-85;this.analyser.maxDecibels=-15;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
+      this.dry.connect(limiter);this.reverbReturn.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.45;this.analyser.minDecibels=-85;this.analyser.maxDecibels=-15;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
     }
     if(!this.context)await playbackGate.unlock(this.ctx);
   }
   level(value){this.volume=value;if(this.master)this.master.gain.setTargetAtTime(value,this.ctx.currentTime,.025)}
+  setReverb(enabled,amount){
+    this.reverbEnabled=enabled!==false;
+    this.reverbAmount=Number.isFinite(amount)?Math.max(0,Math.min(100,amount)):50;
+    if(this.reverbReturn){
+      const gain=this.reverbReturn.gain,now=this.ctx.currentTime;
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(this.reverbEnabled?this.reverbAmount/50:0,now,.035);
+    }
+  }
   sampleId(patch,note){return [patch.program,Math.max(24,Math.min(96,4*Math.round(note.pitch/4))),note.velocity>.65?96:64].join('/')}
   async prepare(patch,notes){
     await this.ready();
@@ -400,7 +414,7 @@ class AudioEngine {
     this.hall=c.createConvolver();this.hall.normalize=false;this.hall.buffer=this.hallIR;
     const highpass=c.createBiquadFilter();
     highpass.type='highpass';highpass.frequency.value=240;highpass.Q.value=.66;
-    highpass.connect(this.hall).connect(this.dry);
+    highpass.connect(this.hall).connect(this.roomReturn);
     this.vaporNodes.push(this.hall,highpass);
     for(const [track,level,predelay] of [['choir',.83,.016],['strings',.49,.026],['air',.23,.019],['chords',.19,.041]]){
       const bus=this.bus(track),send=c.createGain(),delay=c.createDelay(.08);

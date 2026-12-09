@@ -18,12 +18,13 @@ let audio=new AudioEngine();
 const retiredAudio=new Map();
 function retireAudio(engine){
  clearTimeout(retiredAudio.get(engine));retiredAudio.delete(engine);engine.silence();engine.fm?.dispose();
- for(const node of [engine.master,engine.analyser,engine.dry,engine.wet,engine.convolver,...engine.buses.values()])node.disconnect();
+ for(const node of [engine.master,engine.analyser,engine.dry,engine.wet,engine.convolver,engine.reverbReturn,engine.roomReturn,...engine.buses.values()])node.disconnect();
 }
 function crossfadeAudio(boundary){
  const previous=audio,next=new AudioEngine(previous.ctx);
  next.sharedImpulse=previous.convolver.buffer;next.noise=previous.noise;
  next.hallIR=previous.hallIR;next.surfaceBuffer=previous.surfaceBuffer;
+ next.setReverb(previous.reverbEnabled,previous.reverbAmount);
  next.volume=previous.volume;next.samples=previous.samples;next.soundDesignEnabled=soundDesignEnabled;next.ready();next.context=null;
  next.fmEnabled=fmEnabled;if(previous.fm&&!previous.fm.failed){next.fm=new FMEngine(next);next.fm.ready.catch(()=>paintFM());next.fmStatus='ready'}
  next.master.gain.setValueAtTime(0,next.ctx.currentTime);
@@ -393,14 +394,14 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;energyIndex=intensityIndex(s.energy);studioEnabled=s.studio??(arrangementVersion>=10);setSoundDesign(s.soundDesign===true);setFM(s.fm===true,false);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;energyIndex=intensityIndex(s.energy);studioEnabled=s.studio??(arrangementVersion>=10);setSoundDesign(s.soundDesign===true);setFM(s.fm===true,false);setReverb(s.reverb?.enabled!==false,s.reverb?.amount??50);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={energy:energyIndex,fm:fmEnabled,soundDesign:soundDesignEnabled,take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={reverb:{enabled:audio.reverbEnabled,amount:audio.reverbAmount},energy:energyIndex,fm:fmEnabled,soundDesign:soundDesignEnabled,take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
@@ -478,6 +479,16 @@ function setSoundDesign(enabled){
  soundDesignEnabled=enabled;audio.setSoundDesign(enabled);paintSoundDesign();
 }
 $('genreTone').onchange=()=>setSoundDesign($('genreTone').checked);
+function setReverb(enabled,amount){
+ audio.setReverb(enabled,amount);
+ for(const engine of retiredAudio.keys())engine.setReverb(audio.reverbEnabled,audio.reverbAmount);
+ $('reverbEnabled').checked=audio.reverbEnabled;
+ $('reverbAmount').value=audio.reverbAmount;$('reverbAmount').disabled=!audio.reverbEnabled;
+ $('reverbAmount').setAttribute('aria-valuetext',audio.reverbAmount+' percent');
+ $('reverbValue').value=audio.reverbAmount+'%';
+}
+$('reverbEnabled').onchange=()=>setReverb($('reverbEnabled').checked,+$('reverbAmount').value);
+$('reverbAmount').oninput=()=>setReverb($('reverbEnabled').checked,+$('reverbAmount').value);
 $('sounds').onclick=()=>{
  show('Instrument sounds');
  const mode=document.createElement('label'),toggle=document.createElement('input');

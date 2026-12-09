@@ -23,6 +23,7 @@ async function exportGroove(){
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;
   const sound=patch(),settings=[...knobs],rate=44100,studio=studioEnabled,kit=currentKit();
+  const reverb={enabled:audio.reverbEnabled,amount:audio.reverbAmount};
   const title=(styles[style]?.name||'Original patch')+' · '+$('key').value+' · '+bpm()+' BPM';
   const name='Phaseform-'+style+'-'+groove.seed+'.'+format;
   button.disabled=true;button.textContent='Rendering…';
@@ -30,6 +31,7 @@ async function exportGroove(){
   try{
     const context=new OfflineAudioContext(2,Math.ceil(duration()*rate),rate);
     renderer=new AudioEngine(context);
+    renderer.setReverb(reverb.enabled,reverb.amount);
     renderer.fmEnabled=fmEnabled;renderer.volume=audio.volume;renderer.soundDesignEnabled=soundDesignEnabled;
     await renderer.prepare(sound,events.filter(n=>n.track==='chords'));
     if(fmEnabled&&renderer.fmStatus!=='ready')throw Error('FM export engine unavailable');

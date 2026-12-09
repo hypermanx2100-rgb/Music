@@ -25,6 +25,14 @@ Live generation uses a Web Audio scheduler. Mobile operating systems can suspend
 On iPhone and iPad, Play activates the media audio session and a shared silent native player to support older Safari audio routing. The actual music continues through Web Audio. Returning to the page retries an interrupted audio context; if the browser requires a gesture, tap Play to resume the same groove. See [playback implementation and checks](docs/playback.md).
 
 
+## Reverb
+
+**Live instruments → Reverb** switches the generated room and hall ambience on or off. The **Amount** slider runs from 0–100%; 50% preserves the original reverb level for the selected style, and 100% doubles the effect return. Changes fade smoothly during playback, including held notes and existing tails. Turning it off keeps the chosen amount for the next time it is enabled.
+
+The control covers the patch convolution, Studio mix room reflections and Vaporwave hall. Echo, chorus and ambience recorded into instrument samples remain part of their own sounds. Reverb follows New take and style changes, is saved with sessions, and is rendered into MP3/WAV exports. Older sessions without a reverb preference load at the original enabled/50% setting.
+
+After building, run `python tests/reverb-browser.py` (or add `--webkit`) for real audio checks of all three reverb returns, live bypass, slider changes, session persistence, take crossfades and MP3 export.
+
 ## Studio mix
 
 New sessions open with **Sounds → Studio mix** enabled. Switch it off during playback to compare the same notes in the original mix. Stereo kits have two velocity layers and two strikes per layer, with separate drumhead, wire, cymbal and room components. Short, filtered stereo reflections give melodic parts depth. In the dance styles a kick briefly ducks the backing instruments; muting the drums releases the backing. The mode is saved with the session.

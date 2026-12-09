@@ -46,7 +46,7 @@ class StudioMix {
       delay.delayTime.value=delayTime;pan.pan.value=position;send.gain.value=profile.room*level;
       damping.frequency.value=2800;damping.Q.value=.6;feedback.gain.value=profile.feedback;
       this.rooms.push([send,profile.room*level]);
-      low.connect(delay).connect(send).connect(pan).connect(engine.dry);
+      low.connect(delay).connect(send).connect(pan).connect(engine.roomReturn);
       delay.connect(damping).connect(feedback).connect(delay);
       this.nodes.push(delay,pan,send,damping,feedback);
     }
