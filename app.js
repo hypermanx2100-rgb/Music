@@ -16,9 +16,9 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=11;
+const currentArrangementVersion=12;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
-let requestStyle=null,soundOverrides={},studioEnabled=true,mediaSource='live';
+let requestStyle=null,soundOverrides={},studioEnabled=true,mediaSource='live',freshOnPlay=false,voiceSeed=seed;
 let styleGroup=Object.keys(catalogGroups)[0];
 function groupForStyle(id){
   return Object.keys(catalogGroups).find(name=>catalogGroups[name].includes(id))||styleGroup;
@@ -41,8 +41,8 @@ let song=null,arrangementVersion=currentArrangementVersion,mix=defaultMix('synth
 let queuedSeed=null,chordNames=[],displayedBar=-1;
 let invalidateQueue=()=>true;
 $('bpm').value=tempoHome;
-const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-const notesFor=(phraseSeed,part,context=song)=>arrange($('key').value,+$('length').value,phraseSeed,styleId,part,arrangementVersion,context);
+const newSeed=()=>{let value;do{value=crypto.getRandomValues(new Uint32Array(1))[0]}while(value===seed);return value};
+const notesFor=(phraseSeed,part,context=song,key=$('key').value)=>arrange(key,+$('length').value,phraseSeed,styleId,part,arrangementVersion,context,{effects:$('evolveEffects').checked,voiceSeed});
 function instrumentSound(track){
   const id=soundOverrides[track];
   return id?(track==='drums'?catalogKits:catalogSounds)[id].name:defaultInstrumentSound(track);
@@ -71,6 +71,8 @@ function mixer(){
 }
 function holdUI(){
   $('drift').disabled=$('mode').value!=='endless'||Boolean(held)||arrangementVersion<6;
+  $('modulate').disabled=$('mode').value!=='endless'||Boolean(held)||arrangementVersion<12;
+  $('evolveEffects').disabled=$('mode').value!=='endless'||Boolean(held)||arrangementVersion<12;
   $('hold').textContent=held?'Release groove':'Hold groove';
   $('hold').setAttribute('aria-pressed',Boolean(held));
   $('heldOptions').hidden=!held;
@@ -78,6 +80,7 @@ function holdUI(){
 }
 function phraseTitle(){
   $('seqname').textContent=section+' · '+String(variation).padStart(2,'0');
+  $('journeyStatus').textContent=(held?'Held groove':section)+' · '+$('key').value+' · '+bpm()+' BPM';
   const key=$('key').value,style=styleId;
   chordNames=arrangementVersion>=5 && style!=='classic'
     ? harmonyFor(key,+$('length').value,seed,style,arrangementVersion).map(degree=>chordName(key,degree,style)) : [];
@@ -163,6 +166,10 @@ function nextPhrase(){
     return {seed:held.seed,variation:held.variation,section:part==='Hook'?held.section:part,index:idx,song:held.song||null};
   }
   if($('mode').value==='endless' && arrangementVersion>=3){
+    if(arrangementVersion>=12){
+      return {...journeyStep({style:styleId,seed,song,key:$('key').value,tempo:bpm(),home:tempoHome,
+        drift:$('drift').checked,modulate:$('modulate').checked}),index:0,variation:variation+1};
+    }
     const next=advanceSong(seed,song||{stage:0},styleId,arrangementVersion);
     return {...next,index:0,variation:variation+1};
   }
@@ -173,6 +180,14 @@ function nextPhrase(){
 async function start(){
   $('recordedAudio').pause();mediaSource='live';
   stop(false);
+  if(freshOnPlay&&!held){
+    seed=newSeed();voiceSeed=seed;variation++;position=0;
+    if($('mode').value==='endless'&&$('drift').checked&&grooves[styleId]){
+      tempoHome=startingTempo(styleId,seed);$('bpm').value=tempoHome;
+    }
+    resetPhrase();
+  }
+  freshOnPlay=false;
   const request=token;
   let p=patch(),seconds=60/bpm(),length=duration(),styleAt=Infinity;
   try{
@@ -181,7 +196,7 @@ async function start(){
       // Every generated chord is diatonic and lies in this range.
       for(let pitch=48;pitch<=88;pitch+=4){
         preload.push({pitch,velocity:.4});
-        if(styleId==='classic')preload.push({pitch,velocity:.8});
+        if(styleId==='classic'||arrangementVersion>=12)preload.push({pitch,velocity:.8});
       }
     }
     await audio.prepare(p,preload);
@@ -248,8 +263,8 @@ async function start(){
           const spec=nextPhrase();
           if(spec){
             const drift=arrangementVersion>=6&&$('mode').value==='endless'&&$('drift').checked&&!held;
-            const tempo=drift?sectionTempo(styleId,spec.section,tempoHome,bpm()):bpm();
-            next={...spec,tempo,notes:notesFor(spec.seed,spec.section,spec.song),cursor:0};
+            const tempo=spec.tempo??(drift?sectionTempo(styleId,spec.section,tempoHome,bpm()):bpm());
+            next={...spec,tempo,notes:notesFor(spec.seed,spec.section,spec.song,spec.key??$('key').value),cursor:0};
           }
         }
         if(next)schedulePart(next,origin+length,now,60/next.tempo);
@@ -260,6 +275,11 @@ async function start(){
             audio.echoTaps.forEach((tap,i)=>tap.delayTime.setTargetAtTime((i+1)*.375*60/next.tempo,origin,.10));
           }
           seconds=60/next.tempo;$('bpm').value=next.tempo;length=duration();
+          tempoHome=next.home??tempoHome;
+          if(next.key&&next.key!==$('key').value){
+            const previous=$('key').value;$('key').value=next.key;
+            notify(previous+' → '+next.key);
+          }
           if(next.fresh){queuedSeed=null;held=null;holdUI();generateLabel()}
           position=Math.max(0,now-origin);
           current=next;score=next.notes;next=null;phraseTitle();drawRoll();
@@ -277,7 +297,7 @@ async function start(){
   }catch(err){if(request===token){stop();notify('Playback could not start. Check the selected instrument and try again.')}console.error(err)}
 }
 function refreshScore(){
-  stop();resetPhrase();
+  stop();freshOnPlay=false;resetPhrase();
 }
 function resetPhrase(){
   held=null;song=arrangementVersion>=3&&$('mode').value==='endless'?{stage:0}:null;section=song&&arrangementVersion<6?'Intro':'Hook';sectionIndex=0;score=notesFor(seed,section);
@@ -286,7 +306,11 @@ function resetPhrase(){
 function usePatch(index,values){stop();setPatch(index,values);mixer()}
 function setPatch(index,values){patchIndex=index;knobs=values?[...values]:[...patch().knobs];$('patchTitle').textContent=patch().name;$('category').textContent=patch().category;$('synth').textContent=patch().engine;$('patchCount').textContent=String(index+1).padStart(2,'0')+' / 04';paintKnobs();drawHero()}
 $('play').onclick=()=>playing?stop(false):start();
-$('stop').onclick=()=>stop();$('loop').onclick=()=>{loop=!loop;invalidateQueue();$('loop').setAttribute('aria-pressed',loop)};
+$('stop').onclick=()=>{
+  stop();freshOnPlay=!held&&styleId!=='classic';
+  $('journeyStatus').textContent=freshOnPlay?'Next Play starts a new performance.':'Held groove · '+$('key').value;
+};
+$('loop').onclick=()=>{loop=!loop;invalidateQueue();$('loop').setAttribute('aria-pressed',loop)};
 $('volume').oninput=e=>audio.level(+e.target.value/100);
 $('generate').onclick=()=>{
   if(pendingStyle)requestStyle(styleId);
@@ -300,7 +324,7 @@ $('generate').onclick=()=>{
     notify(ready?'New variation queued for the end of this phrase':'New variation queued after the incoming phrase');
     return;
   }
-  seed=newSeed();variation++;refreshScore();start();
+  seed=newSeed();voiceSeed=seed;variation++;refreshScore();start();
 };
 $('prev').onclick=()=>usePatch((patchIndex+3)%4);$('next').onclick=()=>usePatch((patchIndex+1)%4);
 $('reset').onclick=()=>{knobs=[...patch().knobs];paintKnobs();notify('Patch controls reset')};
@@ -323,7 +347,8 @@ $('audition').onclick=async()=>{
  }
  catch{if(request===token)notify('This instrument could not load. Try again.')}
 };
-$('key').onchange=$('length').onchange=refreshScore;$('bpm').onchange=()=>{tempoHome=bpm();$('bpm').value=tempoHome;$('drift').checked=false;refreshScore()};
+$('key').onchange=()=>{$('modulate').checked=false;refreshScore()};
+$('length').onchange=refreshScore;$('bpm').onchange=()=>{tempoHome=bpm();$('bpm').value=tempoHome;$('drift').checked=false;refreshScore()};
 const d=$('dialog'),body=$('dialogBody');
 function show(title){$('dialogTitle').textContent=title;body.replaceChildren();if(!d.open)d.showModal()}
 function choice(name,detail,color,selected,click){const b=document.createElement('button');b.className='pick'+(selected?' selected':'');const sw=document.createElement('span');sw.className='swatch';sw.style.setProperty('--accent',color);const txt=document.createElement('span');txt.textContent=name;const small=document.createElement('small');small.textContent=detail;txt.append(small);b.append(sw,txt);b.onclick=click;body.append(b)}
@@ -331,14 +356,14 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;studioEnabled=s.studio??(arrangementVersion>=10);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;studioEnabled=s.studio??(arrangementVersion>=10);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={tempoHome,drift:$('drift').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
@@ -374,7 +399,7 @@ function paintStyles(){
  }
 }
 function applyStyle(id){
- styleId=id;seed=newSeed();variation=1;queuedSeed=null;
+ styleId=id;seed=newSeed();voiceSeed=seed;variation=1;queuedSeed=null;freshOnPlay=false;
  $('key').value=genreCharacter[id].key;
  tempoHome=startingTempo(id,seed);$('bpm').value=tempoHome;
  if(arrangementVersion<10)studioEnabled=true;
@@ -382,15 +407,17 @@ function applyStyle(id){
  setPatch(styles[id].patch);resetPhrase();mixer();paintStyles();generateLabel();
 }
 $('drift').onchange=()=>{tempoHome=bpm();invalidateQueue()};
+$('modulate').onchange=()=>invalidateQueue();
+$('evolveEffects').onchange=()=>{voiceSeed=seed;if(playing)invalidateQueue();else refreshScore()};
 $('mode').onchange=()=>{if(!playing&&!held&&!position)refreshScore();else{invalidateQueue();holdUI()}};
 $('hold').onclick=()=>{
  if(pendingStyle)requestStyle(styleId);
+ if(!invalidateQueue()){notify('The next phrase is starting. Try Hold again in a moment.');return}
  if(queuedSeed!==null){
-   if(!invalidateQueue()){notify('The next phrase is starting');return}
    queuedSeed=null;generateLabel();
  }
  if(held){held=null;$('mode').value='endless'}
- else{held={seed,variation,section,song};sectionIndex=0;$('develop').value='loop'}
+ else{held={seed,variation,section,song,key:$('key').value};sectionIndex=0;$('develop').value='loop'}
  invalidateQueue();holdUI();
 };
 $('develop').onchange=()=>{sectionIndex=0;invalidateQueue()};

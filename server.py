@@ -65,10 +65,10 @@ def render(program, note, velocity):
 
 class Studio(SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        public = {"index.html", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "visualizer.js", "arrangement.js", "groove-voices.js", "app.js", "style.css", "export.js"}
+        public = {"index.html", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "evolution.js", "visualizer.js", "arrangement.js", "groove-voices.js", "app.js", "style.css", "export.js"}
         route = urlparse(path).path
         name = "index.html" if route == "/" else route[1:]
-        if name in {"studio-export-1.js", "listen/vaporwave-sound-comparison.mp3", "listen/vaporwave-held-chords.mp3", "listen/style-sampler.mp3", "listen/studio-mix-comparison.mp3", "listen/genre-character-sampler.mp3", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"}:
+        if name in {"studio-export-1.js", "listen/vaporwave-sound-comparison.mp3", "listen/vaporwave-held-chords.mp3", "listen/style-sampler.mp3", "listen/studio-mix-comparison.mp3", "listen/genre-character-sampler.mp3", "listen/endless-vaporwave.mp3", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"}:
             return str(ROOT / "web-assets" / name)
         if name in {f"audio/kit-1-{kit}.flac" for kit in
                     ("soft","machine","chip","club","metal","deep","break","skip","half","brush")}:

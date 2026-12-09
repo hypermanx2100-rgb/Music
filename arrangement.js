@@ -145,11 +145,15 @@ function chordName(key,degree,style){
   const seventh=interval(6)===11?'maj':quality;
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
-function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
+function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null,options={}){
+  const finish=notes=>{
+    const voiced=version>=11?stylePerformance(notes,styleId,seed,section):notes;
+    return version>=12?evolvingPerformance(voiced,{style:styleId,key,seed,section,song,...options}):voiced;
+  };
   if(catalogProfiles[styleId]){
     const notes=arrangeCatalog(key,bars,seed,styleId,section,song);
     if(version>=10)notes.performanceSeed=seed;
-    return version>=11?stylePerformance(notes,styleId,seed,section):notes;
+    return finish(notes);
   }
   const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId,version):null;
   const tune=makeScore(key,bars,seed,plan);
@@ -212,7 +216,7 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     if(ambient)voiced.groove.hall=true;
   }
   if(version>=10)voiced.performanceSeed=seed;
-  return version>=11?stylePerformance(voiced,styleId,seed,section):voiced;
+  return finish(voiced);
 }
 
 // Keep three singers in a middle register. Reuse the exact pitch of a shared

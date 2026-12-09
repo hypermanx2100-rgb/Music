@@ -346,6 +346,7 @@ class AudioEngine {
         attack=hold*.94;release=.09;peak=.42;sustain=.92;
         break;
     }
+    attack*=n.expression?.attack??1;release*=n.expression?.release??1;
     const end=start+hold+release;
     env.gain.setValueAtTime(.0001,start);
     env.gain.exponentialRampToValueAtTime(peak*n.velocity,start+Math.min(attack,hold*.96));
@@ -475,36 +476,58 @@ class AudioEngine {
   }
   catalogNote(n,start,hold){
     const c=this.ctx,p=characterSounds[n.voice]||catalogSounds[n.voice],hz=440*2**((n.pitch-69)/12);
+    const expression=n.expression;
+    const keys=expression&&['tines','garageKeys','dustyKeys','glass'].includes(n.voice);
+    const bloom=expression&&['analogBrass','darkBrass','cloud','superSaw','wideSaw'].includes(n.voice);
     const filter=c.createBiquadFilter(),env=c.createGain(),pan=c.createStereoPanner();
-    const end=start+hold+(p.tail??.09)*(n.tailScale??1),peak=n.velocity*p.level;
+    const end=start+hold+(p.tail??.09)*(n.tailScale??1)*(expression?.release??1),peak=n.velocity*p.level;
     filter.Q.value=p.q??.68;
-    const closed=Math.min(9600,hz*p.closed*(n.timbre??1)),open=Math.min(14000,hz*p.open*(.52+n.velocity*.8)*(n.timbre??1));
-    filter.frequency.setValueAtTime(open,start);filter.frequency.setTargetAtTime(closed,start,p.decay);
-    const attack=Math.min(p.attack??.006,hold*.4);
+    const tint=(n.timbre??1)*(expression?.tone??1);
+    const closed=Math.min(9600,hz*p.closed*tint),open=Math.min(14000,hz*p.open*(.52+n.velocity*.8)*tint);
+    const attack=Math.min((p.attack??.006)*(expression?.attack??1),hold*.4);
+    if(bloom){
+      const crest=start+Math.min(hold*.45,Math.max(.025,attack*1.4));
+      filter.frequency.setValueAtTime(Math.max(100,open*.38),start);
+      filter.frequency.exponentialRampToValueAtTime(open,crest);
+      filter.frequency.setTargetAtTime(closed,crest,p.decay);
+    }else{filter.frequency.setValueAtTime(open,start);filter.frequency.setTargetAtTime(closed,start,p.decay)}
     env.gain.setValueAtTime(.0001,start);
     env.gain.exponentialRampToValueAtTime(peak,start+attack);
+    // Struck keys lose their attack independently of how long a note is held.
+    if(keys)env.gain.exponentialRampToValueAtTime(peak*p.sustain*1.14,start+Math.min(hold*.65,attack+.23));
     env.gain.exponentialRampToValueAtTime(peak*p.sustain,start+hold);
     env.gain.exponentialRampToValueAtTime(.0001,end);
     pan.pan.value=n.track==='bass'?0:n.track==='guitar'?-.30:n.track==='arp'?.32:.14;
     filter.connect(env).connect(pan).connect(this.input(n.track));
     const sources=[],nodes=[filter,env,pan];
     let motion;
-    if(p.vibrato){
+    if(p.vibrato||(bloom&&hold>.7)){
       const lfo=c.createOscillator();motion=c.createGain();
-      lfo.frequency.value=4.85;motion.gain.setValueAtTime(0,start);
-      motion.gain.setTargetAtTime(p.vibrato,start+Math.min(.12,hold*.35),.13);
+      lfo.frequency.value=p.vibrato?4.85:.18+expression.touch*.13;motion.gain.setValueAtTime(0,start);
+      motion.gain.setTargetAtTime((p.vibrato||2.8)*(expression?.motion??1),start+Math.min(.12,hold*.35),.13);
       lfo.connect(motion);sources.push(lfo);nodes.push(motion);
     }
     for(const [type,ratio,level,cents=0] of p.waves){
       const osc=c.createOscillator(),gain=c.createGain();osc.type=type;gain.gain.value=level;
-      const detune=cents*(n.motionScale??1);
+      const detune=cents*(n.motionScale??1)*(expression?.motion??1);
       osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune-(n.slide?180:0),start);
       if(n.slide)osc.detune.setTargetAtTime(detune,start,.030);
       if(motion)motion.connect(osc.detune);
+      if(keys&&ratio>1){
+        const decay=(n.voice==='garageKeys'?.11:.21)/Math.sqrt(ratio);
+        gain.gain.setValueAtTime(level*(.7+n.velocity*.65),start);
+        gain.gain.setTargetAtTime(level*.06,start+.006,decay);
+      }
+      if(keys&&ratio===1&&type==='sine'){
+        const hammer=c.createOscillator(),depth=c.createGain();hammer.frequency.value=hz;
+        depth.gain.setValueAtTime(hz*(n.voice==='dustyKeys'?.24:.48)*( .45+n.velocity*n.velocity),start);
+        depth.gain.setTargetAtTime(hz*.014,start,.16);
+        hammer.connect(depth).connect(osc.frequency);sources.push(hammer);nodes.push(depth);
+      }
       osc.connect(gain);
       if(p.spread){
         const side=c.createStereoPanner();
-        side.pan.value=Math.min(.95,p.spread*(.5+.5*(n.motionScale??1)))*(sources.length%2?1:-1);
+        side.pan.value=Math.min(.95,p.spread*(expression?.width??1)*(.5+.5*(n.motionScale??1)))*(sources.length%2?1:-1);
         gain.connect(side).connect(filter);nodes.push(side);
       }else gain.connect(filter);
       sources.push(osc);nodes.push(gain);

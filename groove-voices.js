@@ -103,7 +103,7 @@ class GrooveVoices {
     const hz=440*2**((n.pitch-69)/12),v=n.velocity;
     const defaults=patches[this.vapor?1:0].knobs;
     const [brightness,motion,,release]=knobs.map((x,i)=>(x-defaults[i])/100);
-    const bright=2**(brightness*2),movement=2**(motion*2);
+    const bright=2**(brightness*2)*(n.expression?.tone??1),movement=2**(motion*2)*(n.expression?.motion??1);
     const f=this.filter('lowpass',1500),env=this.gain(0);
     const trim=this.gain(10**((this.vapor?-12.96:-1.29)/20));
     f.connect(env).connect(trim).connect(this.inputs.get(n.track));
@@ -169,6 +169,7 @@ class GrooveVoices {
       f.Q.value=1.4;
       peak=.37*v;attack=p.attack;tail=p.release;body=.85;decay=.67;
     }
+    attack*=n.expression?.attack??1;tail*=n.expression?.release??1;
     const crest=start+Math.min(hold*.7,attack),end=start+hold,stop=end+tail*2**(release*2);
     env.gain.setValueAtTime(.00001,start);env.gain.linearRampToValueAtTime(peak,crest);
     env.gain.setTargetAtTime(peak*body,crest,decay);

@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 const context = vm.createContext({});
-for (const file of ['audio.js','style-catalog.js','genre-character.js','arrangement.js']) {
+for (const file of ['audio.js','style-catalog.js','genre-character.js','evolution.js','arrangement.js']) {
   vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context);
 }
 const { styles, defaultMix, arrange, cycleForm, advanceSong, restoreMix, instruments, harmonyFor, chordName, nearestVoicing } =
@@ -254,3 +254,43 @@ assert.ok(dub.filter(n=>n.track==='chords').every(n=>n.beat%4<1.2));
 assert.ok(dub.filter(n=>n.track==='lead').length<arrange('D minor',4,791,'dubTechno','Hook',10).filter(n=>n.track==='lead').length);
 assert.ok(arrange('A minor',4,791,'liquid','Hook',11).filter(n=>n.track==='bass').every(n=>n.voice==='reese'));
 console.log('Verified version 11 across 20 styles: repeatable phrasing, chord harmony, phrase bounds, drum timing and playable voices.');
+
+const {journeyStep,relatedKeys,productionProfile}=vm.runInContext('({journeyStep,relatedKeys,productionProfile})',context);
+const pitchSet=key=>{
+  const [root,major]=keyList[key];
+  return (major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10]).map(n=>(n+root)%12);
+};
+for(const key of Object.keys(keyList))for(const next of relatedKeys(key)){
+  assert.notEqual(next,key);
+  assert.ok(pitchSet(key).filter(n=>pitchSet(next).includes(n)).length>=6);
+}
+for(const style of Object.keys(styles)){
+  const [lo,hi]=grooves[style].range,initialKey=genreCharacter[style].key;
+  let state={style,seed:791,song:{stage:0},section:'Hook',key:initialKey,home:Math.round((lo+hi)/2),tempo:Math.round((lo+hi)/2),drift:true,modulate:true};
+  const keys=new Set(),tempos=new Set(),tones=new Set();
+  for(let i=0;i<60;i++){
+    const next=journeyStep(state);
+    assert.deepEqual(next,journeyStep(state));
+    assert.ok(next.tempo>=lo&&next.tempo<=hi&&Math.abs(next.tempo-state.tempo)<=2);
+    if(next.key!==state.key){
+      assert.equal(next.song.stage,0);assert.equal(state.section,'Rest');
+      assert.ok(relatedKeys(state.key).includes(next.key));
+    }
+    if(i<12){
+      const notes=arrange(next.key,4,next.seed,style,next.section,12,next.song);
+      assert.deepEqual(notes,arrange(next.key,4,next.seed,style,next.section,12,next.song));
+      assert.ok(notes.some(n=>defaultMix(style,12)[n.track]));
+      assert.ok(notes.every(n=>Number.isFinite(n.pitch)&&n.velocity>0&&n.beat>=0&&n.duration>0&&n.beat+n.duration<=16.00001));
+      tones.add(JSON.stringify(notes.production));
+    }
+    const locked=journeyStep({...state,drift:false,modulate:false});
+    assert.equal(locked.key,state.key);assert.equal(locked.tempo,state.tempo);assert.equal(locked.home,state.home);
+    keys.add(next.key);tempos.add(next.tempo);state={...state,...next};
+  }
+  assert.ok(keys.size>=3&&tempos.size>=4&&tones.size>=4,style);
+  const a=arrange(initialKey,4,19,style,'Hook',12,{stage:0},{effects:false,voiceSeed:91});
+  const b=arrange(initialKey,4,821,style,'Rest',12,{stage:4},{effects:false,voiceSeed:91});
+  assert.deepEqual(a.production,b.production);
+  assert.notDeepEqual(productionProfile(style,19,'Hook'),productionProfile(style,821,'Hook'));
+}
+console.log('Verified 1,200 endless transitions: related-key changes after rests, bounded tempo drift, varied production, repeatability and locked controls.');

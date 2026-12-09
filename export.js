@@ -18,7 +18,7 @@ async function encodeGroove(render,format){
 async function exportGroove(){
   const button=$('export'),format=$('exportFormat').value;
   const groove=held||{seed,section,song},style=styleId,seconds=60/bpm();
-  const phrase=notesFor(groove.seed,groove.section,groove.song);
+  const phrase=notesFor(groove.seed,groove.section,groove.song,groove.key??$('key').value);
   const events=phrase.filter(n=>mix[n.track]).map(n=>applyInstrumentSound(n,soundOverrides));
   if(!events.length){notify('Enable an instrument before exporting.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;

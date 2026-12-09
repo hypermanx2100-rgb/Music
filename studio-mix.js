@@ -29,7 +29,7 @@ class StudioMix {
   constructor(engine,style){
     this.engine=engine;this.ctx=engine.ctx;this.kit=studioKit(style);
     this.profile=studioSpace(style);this.levels=new Map();this.strikes=new Set();
-    this.sends=[];this.ducked=[];this.nodes=[];this.shaped=[];
+    this.sends=[];this.ducked=[];this.nodes=[];this.shaped=[];this.rooms=[];
     const c=this.ctx,profile=this.profile;
     this.kitOutput=c.createGain();
     // These recordings carry a longer drum body than the synthesized strikes.
@@ -45,6 +45,7 @@ class StudioMix {
       const damping=c.createBiquadFilter(),feedback=c.createGain();
       delay.delayTime.value=delayTime;pan.pan.value=position;send.gain.value=profile.room*level;
       damping.frequency.value=2800;damping.Q.value=.6;feedback.gain.value=profile.feedback;
+      this.rooms.push([send,profile.room*level]);
       low.connect(delay).connect(send).connect(pan).connect(engine.dry);
       delay.connect(damping).connect(feedback).connect(delay);
       this.nodes.push(delay,pan,send,damping,feedback);
@@ -61,12 +62,14 @@ class StudioMix {
   }
   phrase(score,origin,beat){
     if(!score.character)return;
-    const c=this.ctx,p=genreCharacter[score.character],now=Math.max(origin,c.currentTime);
+    const c=this.ctx,p=genreCharacter[score.character],now=Math.max(origin,c.currentTime),production=score.production;
     if(!this.echo){
       this.echo=c.createDelay(4);
+      if(production)this.echo.delayTime.value=Math.min(3.9,p.delay*beat);
       const low=c.createBiquadFilter(),high=c.createBiquadFilter(),feedback=c.createGain(),pan=c.createStereoPanner(),send=c.createGain();
       low.frequency.value=Math.min(4200,p.cutoff);high.type='highpass';high.frequency.value=380;
       feedback.gain.value=p.feedback;send.gain.value=p.echo;pan.pan.value=-.52;
+      this.echoTone=low;this.echoLevel=send;this.echoFeedback=feedback;
       high.connect(this.echo).connect(low).connect(send).connect(pan).connect(this.engine.dry);
       low.connect(feedback).connect(this.echo);
       for(const track of ['chords','lead','arp','guitar','harp']){
@@ -78,18 +81,48 @@ class StudioMix {
         const bus=this.engine.bus(track),destination=this.ducked.includes(bus)?this.duck:this.engine.dry;
         const filter=c.createBiquadFilter(),balance=c.createStereoPanner();
         filter.frequency.value=p.cutoff;filter.Q.value=.62;balance.pan.value=track==='strings'?p.pan:-p.pan;
-        bus.disconnect(destination);bus.connect(filter).connect(balance).connect(destination);
+        bus.disconnect(destination);bus.connect(filter);
+        if(production){
+          const clean=c.createBiquadFilter();clean.type='highpass';
+          clean.frequency.value={chords:105,air:190,organ:90,strings:145}[track];clean.Q.value=.55;
+          filter.connect(clean).connect(balance);this.nodes.push(clean);
+        }else filter.connect(balance);
+        balance.connect(destination);
         this.shaped.push([bus,filter,destination]);this.nodes.push(filter,balance);
       }
+    }
+    if(production&&!this.chorusLfo){
+      // A shared stereo chorus costs one LFO for the entire phrase, keeping
+      // bass centered and avoiding a stack of effect nodes for every note.
+      const high=c.createBiquadFilter();high.type='highpass';high.frequency.value=420;
+      this.chorusLfo=c.createOscillator();this.chorusLfo.frequency.value=.23;
+      this.chorusLevel=c.createGain();this.chorusLevel.gain.value=0;high.connect(this.chorusLevel);
+      for(const [position,time,depth] of [[-.8,.021,.0015],[.8,.029,-.0018]]){
+        const delay=c.createDelay(.1),amount=c.createGain(),pan=c.createStereoPanner(),low=c.createBiquadFilter();
+        delay.delayTime.value=time;amount.gain.value=depth;pan.pan.value=position;low.frequency.value=3800;
+        this.chorusLevel.connect(delay).connect(low).connect(pan).connect(this.engine.dry);
+        this.chorusLfo.connect(amount).connect(delay.delayTime);this.nodes.push(delay,amount,pan,low);
+      }
+      for(const track of ['chords','air','strings']){
+        const bus=this.engine.bus(track);bus.connect(high);this.sends.push([bus,high]);
+      }
+      this.chorusLfo.start();this.nodes.push(high,this.chorusLevel,this.chorusLfo);
+    }
+    if(production){
+      for(const [send,base] of this.rooms)send.gain.setTargetAtTime(base*production.room,now,.7);
+      this.echoLevel.gain.setTargetAtTime(p.echo*production.echo,now,.5);
+      this.echoFeedback.gain.setTargetAtTime(Math.min(.65,p.feedback*(.94+.06*production.echo)),now,.6);
+      this.echoTone.frequency.setTargetAtTime(Math.min(4600,p.cutoff)*production.tone,now,.8);
+      this.chorusLevel.gain.setTargetAtTime(score.character==='vaporwave'?0:production.chorus*production.room,now,.8);
     }
     this.echo.delayTime.setTargetAtTime(Math.min(3.9,p.delay*beat),now,.08);
     const span=Math.max(...score.map(n=>n.beat+n.duration));
     for(const [,filter] of this.shaped){
       const freq=filter.frequency;
-      freq.cancelScheduledValues(now);
-      freq.setValueAtTime(freq.value,now);
-      freq.exponentialRampToValueAtTime(p.cutoff*.55,now+.12);
-      freq.exponentialRampToValueAtTime(p.cutoff,Math.max(now+.2,origin+span*beat*.8));
+      if(production&&freq.cancelAndHoldAtTime)freq.cancelAndHoldAtTime(now);
+      else{freq.cancelScheduledValues(now);freq.setValueAtTime(freq.value,now)}
+      freq.exponentialRampToValueAtTime(Math.min(c.sampleRate*.45,18000,p.cutoff*(production?.cutoff[0]??.55)),now+(production?.5:.12));
+      freq.exponentialRampToValueAtTime(Math.min(c.sampleRate*.45,18000,p.cutoff*(production?.cutoff[1]??1)),Math.max(now+(production?.8:.2),origin+span*beat*.8));
     }
   }
   drum(note,start){
@@ -131,6 +164,7 @@ class StudioMix {
   }
   dispose(){
     this.retired=true;
+    this.chorusLfo?.stop();
     this.release(this.ctx.currentTime);
     if(!this.strikes.size)this.clearKit();
     for(const [bus,input] of this.sends)bus.disconnect(input);
