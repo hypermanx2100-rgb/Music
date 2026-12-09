@@ -53,6 +53,11 @@ class AudioEngine {
   sampleId(patch,note){return [patch.program,Math.max(24,Math.min(96,4*Math.round(note.pitch/4))),note.velocity>.65?96:64].join('/')}
   async prepare(patch,notes){
     await this.ready();
+    if(this.fmEnabled){
+      try{await loadFM(this.ctx);this.fm??=new FMEngine(this);await this.fm.ready;this.fmStatus='ready'}
+      catch(error){console.warn('FM engine unavailable; using original instruments',error);this.fmStatus='unavailable';this.fm?.dispose();this.fm=null}
+      document.dispatchEvent(new Event('fmstatus'));
+    }
     if(patch.program===undefined)return;
     await Promise.all([...new Set(notes.map(n=>this.sampleId(patch,n)))].map(async id=>{
       if(!this.samples.has(id)){
@@ -601,6 +606,7 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.012)}
   }
   event(patch,n,start,hold,knobs){
+    if(this.fmEnabled&&this.fm?.play(patch,n,start,hold,knobs))return;
     if(this.stage&&n.track==='drums'&&this.stage.drum(n,start))return;
     if(n.voice)return this.catalogNote(n,start,hold);
     if(n.chordVoice&&patch===patches[styles[this.characterStyle]?.patch]){
@@ -698,6 +704,7 @@ class AudioEngine {
     }
   }
   releaseVoices(when){
+    this.fm?.panic();
     this.stage?.release(when);
     for(const {envelope,sources} of this.voices){
       if(envelope.gain.cancelAndHoldAtTime)envelope.gain.cancelAndHoldAtTime(when);

@@ -26,17 +26,21 @@ async function exportGroove(){
   const title=(styles[style]?.name||'Original patch')+' · '+$('key').value+' · '+bpm()+' BPM';
   const name='Phaseform-'+style+'-'+groove.seed+'.'+format;
   button.disabled=true;button.textContent='Rendering…';
+  let renderer;
   try{
     const context=new OfflineAudioContext(2,Math.ceil(duration()*rate),rate);
-    const renderer=new AudioEngine(context);
-    renderer.volume=audio.volume;renderer.soundDesignEnabled=soundDesignEnabled;
+    renderer=new AudioEngine(context);
+    renderer.fmEnabled=fmEnabled;renderer.volume=audio.volume;renderer.soundDesignEnabled=soundDesignEnabled;
     await renderer.prepare(sound,events.filter(n=>n.track==='chords'));
+    if(fmEnabled&&renderer.fmStatus!=='ready')throw Error('FM export engine unavailable');
     if(studio&&events.some(n=>n.track==='drums'))await loadStudioKit(context,kit);
     renderer.setVaporMix(vaporMix,seconds);
     renderer.setStudio(style,studio,groove.seed,seconds);
     renderer.beginPhrase(phrase,sound,0,seconds);
     for(const n of events)renderer.event(sound,n,n.beat*seconds,n.duration*seconds,settings);
+    if(renderer.fm)await renderer.fm.flush();
     const result=await context.startRendering();
+    if(renderer.fm?.failed)throw Error('FM export failed');
     button.textContent='Encoding…';
     const url=URL.createObjectURL(await encodeGroove(result,format)),link=document.createElement('a');
     link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
@@ -46,6 +50,6 @@ async function exportGroove(){
     $('recordingTitle').textContent=title;$('recording').hidden=false;
     notify('Groove exported as '+format.toUpperCase());
   }catch(err){console.error(err);notify('Audio export failed. Please try again.')}
-  finally{button.disabled=false;button.textContent='Export'}
+  finally{renderer?.fm?.dispose();button.disabled=false;button.textContent='Export'}
 }
 $('export').onclick=exportGroove;

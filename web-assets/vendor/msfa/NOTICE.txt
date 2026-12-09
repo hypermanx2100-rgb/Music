@@ -1,0 +1,8 @@
+Phaseform uses the MSFA six-operator FM engine through webdx7's WebAssembly build.
+Upstream: https://github.com/webaudiomodules/webdx7/tree/44942e5c442cd2d11c09a246bc3759e0c705f7e3
+The two upstream JavaScript files are unmodified. The processor wrapper and presets are original Phaseform work.
+MSFA: Copyright Google Inc. 2012-2013 and Pascal Gauthier 2016-2017; Apache License 2.0.
+webdx7: Copyright Jari Kleimola & others 2021; MIT.
+Tuning library: see /licenses/tuning-library-LICENSE.txt.
+No factory preset banks or Backdrop source are included. No affiliation with Yamaha.
+License copies: /licenses/msfa-Apache-2.0.txt and /licenses/webdx7-MIT.txt.

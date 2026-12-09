@@ -17,7 +17,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 let audio=new AudioEngine();
 const retiredAudio=new Map();
 function retireAudio(engine){
- clearTimeout(retiredAudio.get(engine));retiredAudio.delete(engine);engine.silence();
+ clearTimeout(retiredAudio.get(engine));retiredAudio.delete(engine);engine.silence();engine.fm?.dispose();
  for(const node of [engine.master,engine.analyser,engine.dry,engine.wet,engine.convolver,...engine.buses.values()])node.disconnect();
 }
 function crossfadeAudio(boundary){
@@ -25,6 +25,7 @@ function crossfadeAudio(boundary){
  next.sharedImpulse=previous.convolver.buffer;next.noise=previous.noise;
  next.hallIR=previous.hallIR;next.surfaceBuffer=previous.surfaceBuffer;
  next.volume=previous.volume;next.samples=previous.samples;next.soundDesignEnabled=soundDesignEnabled;next.ready();next.context=null;
+ next.fmEnabled=fmEnabled;if(previous.fm&&!previous.fm.failed){next.fm=new FMEngine(next);next.fm.ready.catch(()=>paintFM());next.fmStatus='ready'}
  next.master.gain.setValueAtTime(0,next.ctx.currentTime);
  next.master.gain.setValueAtTime(0,boundary);next.master.gain.linearRampToValueAtTime(next.volume,boundary+.24);
  previous.releaseVoices(boundary);previous.master.gain.setTargetAtTime(.0001,boundary,.22);
@@ -32,9 +33,10 @@ function crossfadeAudio(boundary){
  audio=next;
 }
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=14;
+const currentArrangementVersion=15;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
 let soundDesignEnabled=false;
+let fmEnabled=true;audio.fmEnabled=true;
 let requestStyle=null,soundOverrides={},studioEnabled=true,mediaSource='live',freshOnPlay=false,voiceSeed=seed,takeIndex=0,pendingTake=null;
 let styleGroup=Object.keys(catalogGroups)[0];
 function groupForStyle(id){
@@ -107,10 +109,10 @@ function holdUI(){
 }
 function phraseTitle(){
   $('seqname').textContent=section+' · '+String(variation).padStart(2,'0');
-  $('journeyStatus').textContent=(held?'Held groove':section)+' · '+$('key').value+' · '+bpm()+' BPM';
+  $('journeyStatus').textContent=(held?'Held groove':section)+' · '+$('key').value+' · '+bpm()+' BPM'+(score.form?' · '+score.form.description:'');
   const key=$('key').value,style=styleId;
   const take=arrangementVersion>=14&&genreTakes[style]?takeProfile(style,takeIndex,arrangementVersion):null;
-  const plan=take?genreTakeHarmony(style,+$('length').value,seed,takeIndex):null;
+  const plan=score.harmonicPlan||(take?genreTakeHarmony(style,+$('length').value,seed,takeIndex):null);
   chordNames=arrangementVersion>=5 && style!=='classic'
     ? (plan||harmonyFor(key,+$('length').value,seed,style,arrangementVersion)).map(degree=>chordName(key,degree,style,take?.harmony)) : [];
   displayedBar=-1;
@@ -197,7 +199,7 @@ function nextPhrase(){
   if($('mode').value==='endless' && arrangementVersion>=3){
     if(arrangementVersion>=12){
       return {...journeyStep({style:styleId,seed,song,key:$('key').value,tempo:bpm(),home:tempoHome,
-        drift:$('drift').checked,modulate:$('modulate').checked}),index:0,variation:variation+1};
+        drift:$('drift').checked,modulate:$('modulate').checked,version:arrangementVersion}),index:0,variation:variation+1};
     }
     const next=advanceSong(seed,song||{stage:0},styleId,arrangementVersion);
     return {...next,index:0,variation:variation+1};
@@ -387,14 +389,14 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;studioEnabled=s.studio??(arrangementVersion>=10);setSoundDesign(s.soundDesign===true);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;studioEnabled=s.studio??(arrangementVersion>=10);setSoundDesign(s.soundDesign===true);setFM(s.fm===true,false);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={soundDesign:soundDesignEnabled,take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={fm:fmEnabled,soundDesign:soundDesignEnabled,take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
@@ -572,3 +574,16 @@ if(document.documentElement.hasAttribute('data-hosted')){
   updateInstall();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 }
+
+function paintFM(){
+ $('fmEngine').checked=fmEnabled;
+ $('fmEngineStatus').textContent=!fmEnabled?'Original instruments · FM is off.':audio.fmStatus==='unavailable'?'FM could not load. Original instruments are playing.':audio.fmStatus==='ready'?'MSFA engine ready · Six-operator FM instruments.':'MSFA engine · Loads on Play. Turn off to compare.';
+}
+async function setFM(enabled,prepare=true){
+ fmEnabled=enabled;audio.fmEnabled=enabled;$('fmEngine').checked=enabled;
+ if(!enabled)audio.fm?.panic();
+ if(enabled&&prepare&&audio.ctx){await audio.prepare(patch(),score.filter(n=>n.track==='chords'))}
+ paintFM();
+}
+$('fmEngine').onchange=()=>setFM($('fmEngine').checked);
+document.addEventListener('fmstatus',paintFM);

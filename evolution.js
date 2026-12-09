@@ -8,8 +8,8 @@ function relatedKeys(key){
     return mode===major?[5,7].includes(distance):distance===(major?9:3);
   });
 }
-function journeyStep({style,seed,song,key,tempo,home,drift,modulate}){
-  const next=advanceSong(seed,song||{stage:0},style,12);
+function journeyStep({style,seed,song,key,tempo,home,drift,modulate,version=12}){
+  const next=advanceSong(seed,song||{stage:0},style,version);
   let nextKey=key,nextHome=home;
   if(next.seed!==seed){
     const cycle=(song?.cycle||0)+1,sinceKey=(song?.sinceKey||0)+1;
