@@ -38,14 +38,7 @@ const fmModules=new WeakMap();
 async function loadFM(context){
  if(!context.audioWorklet)throw Error('AudioWorklet is unavailable');
  if(!fmModules.has(context))fmModules.set(context,(async()=>{
-  for(const file of ['bootstrap-1.js','binary-1.js','loader-1.js','processor-1.js']){
-   // Fetch through the normal app network/cache path, then import the exact
-   // same-origin bytes. This also gives useful HTTP errors on failed downloads.
-   const response=await fetch('/vendor/msfa/'+file);
-   if(!response.ok)throw Error('FM download failed: '+response.status);
-   const url=URL.createObjectURL(new Blob([await response.text()],{type:'application/javascript'}));
-   try{await context.audioWorklet.addModule(url)}finally{URL.revokeObjectURL(url)}
-  }
+  for(const file of ['bootstrap-1.js','binary-1.js','loader-1.js','processor-1.js'])await context.audioWorklet.addModule('/vendor/msfa/'+file);
  })().catch(error=>{fmModules.delete(context);throw error}));
  let timeout;
  try{return await Promise.race([fmModules.get(context),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('FM download timed out')),10000)})])}
