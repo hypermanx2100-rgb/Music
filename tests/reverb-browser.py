@@ -26,7 +26,7 @@ try:
   page.select_option('#length','4');page.click('#play');page.wait_for_function("playing&&audio.fmStatus==='ready'")
   page.click('#hold');identity=page.evaluate('JSON.stringify([score,seed,held])')
   page.wait_for_timeout(600)
-  assert page.evaluate('Math.abs(audio.reverbReturn.gain.value-2)<.001')
+  assert page.evaluate('Math.abs(audio.reverbReturn.gain.value-4)<.001')
   page.uncheck('#reverbEnabled');page.wait_for_timeout(600)
   assert page.evaluate('audio.reverbReturn.gain.value<.0001&&audio.ctx.state===\'running\'&&playing')
   assert identity==page.evaluate('JSON.stringify([score,seed,held])')
@@ -50,7 +50,7 @@ try:
   assert page.evaluate('exportReverb.length===1&&!exportReverb[0].enabled&&exportReverb[0].amount===100')
   assert page.evaluate("async()=>{const ctx=new OfflineAudioContext(2,1,44100),b=await ctx.decodeAudioData(await (await fetch($('recordedAudio').src)).arrayBuffer());return b.numberOfChannels===2&&b.getChannelData(0).some(x=>Math.abs(x)>.001)}")
   # Isolate each real return. Bypass and zero must silence the effect, 100% must
-  # double the original return, and the direct path must be invariant.
+  # double the 50% return, and the direct path must be invariant.
   results=page.evaluate('''async()=>{
    const results=[];
    for(const route of ['patch','studio','hall','direct'])for(const [enabled,amount] of [[false,100],[true,0],[true,50],[true,100]]){

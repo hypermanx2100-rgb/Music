@@ -45,7 +45,7 @@ class AudioEngine {
       this.convolver.buffer=ir; this.convolver.connect(this.wet);
       // One return controls convolution, studio reflections and the Vaporwave
       // hall without changing their genre-specific sends or the direct sound.
-      this.reverbReturn=c.createGain();this.reverbReturn.gain.value=this.reverbEnabled?this.reverbAmount/50:0;
+      this.reverbReturn=c.createGain();this.reverbReturn.gain.value=this.reverbEnabled?this.reverbAmount/25:0;
       this.roomReturn=c.createGain();this.roomReturn.gain.value=this.dry.gain.value;
       this.roomReturn.connect(this.reverbReturn);this.wet.connect(this.reverbReturn);
       this.master=c.createGain(); this.master.gain.value=this.volume;
@@ -61,7 +61,7 @@ class AudioEngine {
     if(this.reverbReturn){
       const gain=this.reverbReturn.gain,now=this.ctx.currentTime;
       gain.cancelScheduledValues(now);
-      gain.setTargetAtTime(this.reverbEnabled?this.reverbAmount/50:0,now,.035);
+      gain.setTargetAtTime(this.reverbEnabled?this.reverbAmount/25:0,now,.035);
     }
   }
   sampleId(patch,note){return [patch.program,Math.max(24,Math.min(96,4*Math.round(note.pitch/4))),note.velocity>.65?96:64].join('/')}
