@@ -98,13 +98,14 @@ function catalogPalette(profile){
   return ['chords','bass','lead','drums','arp',profile.pad,...profile.colors,profile.perc,profile.texture];
 }
 
-function arrangeCatalog(key,bars,seed,style,section,song){
-  const p=catalogProfiles[style],notes=[],plan=catalogProgression(p,bars,seed);
+function arrangeCatalog(key,bars,seed,style,section,song,profile){
+  const p=profile||catalogProfiles[style],notes=[],plan=catalogProgression(p,bars,seed);
   const [tonic,major]=keyList[key],scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
   const tone=degree=>tonic+scale[degree%7]+12*Math.floor(degree/7);
   const extended=['warm','soul','jazz'].includes(p.harmony);
   const stage=song?.stage||0,quiet=section==='Rest'||section==='Breakdown';
-  const motif=Array.from({length:6},(_,i)=>[0,2,4,6,7,9][cycleHash(seed,1210+i)%6]);
+  const motif=p.contour?p.contour.map((degree,i)=>cycleHash(seed,1210+i)%5===0?(degree+2)%10:degree):
+    Array.from({length:6},(_,i)=>[0,2,4,6,7,9][cycleHash(seed,1210+i)%6]);
   const colorBar=cycleHash(seed,975+stage)%2;
   for(let bar=0;bar<bars;bar++){
     const degree=plan[bar],base=bar*4,change=cycleHash(seed,317+bar),last=bar%4===3;
@@ -152,12 +153,12 @@ function arrangeCatalog(key,bars,seed,style,section,song){
       p.melody.forEach((step,j)=>{
         const degreeIndex=(j+(section==='Bridge'?2:0)+Math.floor(bar/2))%motif.length;
         const pitch=60+tone(degree+motif[degreeIndex]);
-        const length=Math.min((p.melody[j+1]??16)-step,p.lead==='pulse'?1.7:4.2);
+        const length=Math.min((p.melody[j+1]??16)-step,p.leadGate??(p.lead==='pulse'?1.7:4.2));
         add('lead',step,pitch,length,.65-j*.025,{voice:p.lead});
       });
     }
     if(!quiet){
-      const pattern=change%2?[0,1,2,1]:[2,0,1,2];
+      const pattern=p.arpPattern||(change%2?[0,1,2,1]:[2,0,1,2]);
       for(let step=0,i=0;step<16;step+=p.arpStep,i++){
         const pitch=high[pattern[i%4]]+(p.comp==='chips'&&i%4===3?12:0);
         add('arp',step,pitch,p.arpStep*(p.comp==='chips'?.86:.58),i%4===0?.48:.35,

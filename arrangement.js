@@ -131,13 +131,13 @@ function harmonyFor(key,bars,seed,style,version=5){
   }
   return plan;
 }
-function chordName(key,degree,style){
+function chordName(key,degree,style,harmony=catalogProfiles[style]?.harmony){
   const [root,major]=keyList[key],scale=major?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10];
   const notes=key==='D minor'||key==='F major'?['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B']:['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
   const interval=n=>(scale[(degree+n)%7]-scale[degree]+12)%12;
   const name=notes[(root+scale[degree])%12];
   const quality=interval(4)===6?'dim':interval(2)===3?'m':'';
-  if(['warm','soul','jazz'].includes(catalogProfiles[style]?.harmony)){
+  if(['warm','soul','jazz'].includes(harmony)){
     if(quality==='dim')return name+'m7♭5';
     return name+(interval(6)===11?'maj7':quality+'7');
   }
@@ -148,9 +148,13 @@ function chordName(key,degree,style){
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null,options={}){
   const finish=notes=>{
     let voiced=version>=11?stylePerformance(notes,styleId,seed,section):notes;
-    if(version>=13)voiced=takePerformance(voiced,{style:styleId,key,seed,bars,section,index:options.take??0});
+    if(version>=13)voiced=takePerformance(voiced,{style:styleId,key,seed,bars,section,index:options.take??0,version,song});
     return version>=12?evolvingPerformance(voiced,{style:styleId,key,seed,section,song,...options}):voiced;
   };
+  if(version>=14&&genreTakes[styleId]){
+    const notes=arrangeGenreTake({style:styleId,key,seed,bars,section,index:options.take??0,song});
+    return evolvingPerformance(notes,{style:styleId,key,seed,section,song,...options});
+  }
   if(catalogProfiles[styleId]){
     const notes=arrangeCatalog(key,bars,seed,styleId,section,song);
     if(version>=10)notes.performanceSeed=seed;

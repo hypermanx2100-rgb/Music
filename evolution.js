@@ -53,9 +53,9 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   const stage=song?.stage||0;
   const production=productionProfile(style,effects?seed:voiceSeed,effects?section:'Hook',effects?stage:0);
   if(notes.take!==undefined){
-    const take=takeProfile(style,notes.take);production.room*=take.space;production.echo*=take.space;
+    const take=takeProfile(style,notes.take,notes.takeVersion);production.room*=take.space;production.echo*=take.space;
   }
-  const palette=catalogProfiles[style];
+  const palette=notes.takeVersion>=14?takeProfile(style,notes.take,notes.takeVersion):catalogProfiles[style];
   const colors=palette?[palette.pad,...palette.colors,palette.perc]:
     {synthwave:['air','answer','arp'],vaporwave:['bells','shaker','air'],house:['clav','organ','tamb'],liquid:['keys','shaker','air']}[style];
   const resting=colors[cycleHash(seed,8300+stage)%colors.length];
@@ -78,6 +78,7 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   if(notes.groove)result.groove=notes.groove;
   result.character=style;result.performanceSeed=seed;result.production=production;
   if(notes.take!==undefined)result.take=notes.take;
+  if(notes.takeVersion!==undefined)result.takeVersion=notes.takeVersion;
   result.key=key;
   return result;
 }

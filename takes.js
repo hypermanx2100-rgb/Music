@@ -10,7 +10,8 @@ const vaporTakes=[
  {name:'Velvet pulse',chord:'garageKeys',bass:'rubber',lead:'reed',kit:'deep',range:[76,84],
   parts:['chords','bass','lead','organ','drums','shaker','surface'],comp:[[.5,.65],[1.75,.7],[3,.65]],line:[.25,1.75,3],gate:.55,space:.85}
 ];
-function takesFor(style){
+function takesFor(style,version=13){
+ if(version>=14&&genreTakes[style])return genreTakes[style];
  if(style==='vaporwave')return vaporTakes;
  const original=grooves[style].parts.filter(t=>style!=='synthwave'||t!=='answer'),p=catalogProfiles[style];
  const colors=original.filter(t=>!['chords','bass','drums','lead','arp'].includes(t));
@@ -22,20 +23,21 @@ function takesFor(style){
   {name:'Rhythm & color',parts:[...new Set(['bass','drums',...original.filter(t=>t!=='lead'),...(p?[p.pad]:[])])],space:.82}
  ];
 }
-function takeProfile(style,index){return takesFor(style)[index]||takesFor(style)[0]}
-function makeTake(style,seed,previous=-1){
- const choices=takesFor(style).map((_,i)=>i).filter(i=>i!==previous);
- const index=choices[cycleHash(seed,9101)%choices.length],profile=takeProfile(style,index);
+function takeProfile(style,index,version=13){return takesFor(style,version)[index]||takesFor(style,version)[0]}
+function makeTake(style,seed,previous=-1,version=13){
+ const choices=takesFor(style,version).map((_,i)=>i).filter(i=>i!==previous);
+ const index=choices[cycleHash(seed,9101)%choices.length],profile=takeProfile(style,index,version);
  const major=keyList[genreCharacter[style].key][1];
  const keys=Object.keys(keyList).filter(k=>keyList[k][1]===major);
  const [lo,hi]=profile.range||grooves[style].range;
  return {index,seed,key:keys[cycleHash(seed,9102)%keys.length],bpm:lo+cycleHash(seed,9103)%(hi-lo+1)};
 }
-function takeMix(style,index){
- const parts=takeProfile(style,index).parts;
+function takeMix(style,index,version=13){
+ const parts=takeProfile(style,index,version).parts;
  return Object.fromEntries(parts.map(t=>[t,true]));
 }
-function takePerformance(notes,{style,key,seed,bars,section,index}){
+function takePerformance(notes,{style,key,seed,bars,section,index,version=13,song}){
+ if(version>=14&&genreTakes[style])return arrangeGenreTake({style,key,seed,bars,section,index,song});
  const profile=takeProfile(style,index),out=[];
  for(const n of notes){
   if(style==='vaporwave'&&['chords','lead','bass','drums'].includes(n.track))continue;

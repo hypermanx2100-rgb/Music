@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 const context = vm.createContext({});
-for (const file of ['audio.js','style-catalog.js','genre-character.js','evolution.js','takes.js','arrangement.js']) {
+for (const file of ['audio.js','style-catalog.js','genre-character.js','evolution.js','genre-takes.js','takes.js','arrangement.js']) {
   vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context);
 }
 const { styles, defaultMix, arrange, cycleForm, advanceSong, restoreMix, instruments, harmonyFor, chordName, nearestVoicing } =
