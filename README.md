@@ -1,6 +1,6 @@
 # Phaseform
 
-Phaseform is a mobile-friendly generative music studio with Synthwave, Vaporwave, French house, and Liquid D&B arrangements. Each style has its own tempo, drum pattern, bass rhythm and lead phrasing.
+Phaseform is a mobile-friendly generative music studio with 20 styles in four families. Each style has its own tempo, drum pattern, bass rhythm and lead phrasing.
 
 ## Run
 
@@ -12,8 +12,8 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 
 ## Play
 
-1. Tap a style at the top of the studio and press **Play**. During playback, tapping another style cues it for the next available bar. Tap the current style to cancel. **Generate music** starts a fresh variation. During playback, **Queue next variation** brings in a fresh take at the next phrase boundary. Tap it again to cancel. A queued take releases a held groove when it starts.
-2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with its own instrument selection. **Add instrument** brings in additional parts for that style. The active patch supplies the chords.
+1. Choose a family, tap a style at the top of the studio and press **Play**. Browsing a family keeps the current groove playing. During playback, tapping another style cues it for the next available bar. Tap the current style to cancel. **Generate music** starts a fresh variation. During playback, **Queue next variation** brings in a fresh take at the next phrase boundary. Tap it again to cancel. A queued take releases a held groove when it starts.
+2. Tap a pad under **Live instruments** to fade its part out or back in. Each style starts with its own instrument selection. **Add instrument** brings in additional parts for that style. The active patch supplies the chords. In new sessions, **Sounds** lets you change the bass voice, lead voice or drum kit. Your choices apply on the next note and follow saved sessions and MP3 exports.
 3. Select **Fixed phrase** for one pass or turn on its loop button to repeat. **Endless** opens directly on the groove, then visits a bridge or breakdown, a returning hook and a rest. With **Let tempo follow sections** enabled, the pace changes by up to two BPM at a phrase boundary. Fixed phrases and held grooves keep a steady tempo. Entering a BPM sets a fixed pace.
 4. **Hold groove** captures the current phrase. Choose **Loop** to repeat it, or **Develop** to cycle through the hook, bridge, hook and breakdown. **Release groove** resumes endless generation at a phrase boundary.
 5. **Save session** stores an editable mix, including its phrase seed, instrument states and hold settings, in this browser. **Export MP3** renders the current mix of the held hook or current phrase offline, then encodes it as stereo MP3. The exported groove also has a native audio player with a Repeat option for listening on a phone.
@@ -21,6 +21,17 @@ The acoustic renderer uses the system SoundFont at `/usr/share/sounds/sf2/defaul
 
 Live generation uses a Web Audio scheduler. Mobile operating systems can suspend browser timers when the screen locks. The native player for exported recordings provides a separate listening path. Confirm lock-screen behavior on target devices before relying on it for a performance.
 
+
+## Style families
+
+| Family | Styles |
+| --- | --- |
+| Wave & synth | Synthwave, Vaporwave, Chillwave, Darksynth, Chiptune |
+| House & techno | French house, Deep House, Acid House, Techno, Dub Techno, Trance |
+| Bass & breaks | Liquid D&B, Jungle, UK Garage, Breakbeat, Future Bass |
+| Downtempo & jazz | Lo-fi Hip Hop, Trip-Hop, Ambient, Café Jazz |
+
+Each of the sixteen added styles has ten available mixer parts and opens with a selection of five to seven. The arrangements use genre-specific harmony, timing and articulation. Café Jazz walks its bass over seventh chords, Acid House accents a resonant bass sequence, and Ambient opens with choir and harp. Generate a new groove for another variation within the same style.
 
 ## Arrangement layers
 

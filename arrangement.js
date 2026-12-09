@@ -2,7 +2,8 @@ const styles = {
   synthwave: {name:'Synthwave', bpm:104, patch:0, bass:[0,.5,1,1.5,2,2.5,3,3.5], kicks:[0,2], snares:[1,3], hat:.5},
   vaporwave: {name:'Vaporwave', bpm:75, patch:1, bass:[0,2.75], kicks:[0,2.75], snares:[2], hat:1},
   house: {name:'French house', bpm:122, patch:1, bass:[0,.75,1.5,2.5,3.25], kicks:[0,1,2,3], snares:[1,3], hat:.5},
-  liquid: {name:'Liquid D&B', bpm:172, patch:1, bass:[0,1.75,2.5], kicks:[0,1.75,2.5], snares:[1,3], hat:.5}
+  liquid: {name:'Liquid D&B', bpm:172, patch:1, bass:[0,1.75,2.5], kicks:[0,1.75,2.5], snares:[1,3], hat:.5},
+  ...Object.fromEntries(Object.entries(catalogProfiles).map(([id,p])=>[id,{name:p.name,patch:p.patch}]))
 };
 const instruments = {
   accent:{name:'Phrase accents',sound:'Bend & vibrato'}, clav:{name:'Clav',sound:'Muted strings'},
@@ -15,13 +16,16 @@ const instruments = {
   answer:{name:'Echo line',sound:'Triangle synth'}, swell:{name:'Swell',sound:'Noise wash'},
   choir:{name:'Choir pad',sound:'Held vowel chords',style:'vaporwave'},
   strings:{name:'Bowed strings',sound:'Soft string swells',style:'vaporwave'},
-  surface:{name:'Record surface',sound:'Vinyl air & ticks',style:'vaporwave'}
+  surface:{name:'Record surface',sound:'Vinyl air & ticks',style:'vaporwave'},
+  guitar:{name:'Nylon guitar',sound:'Fingerpicked strings',catalog:true},harp:{name:'Harp',sound:'Harp pluck',catalog:true},
+  conga:{name:'Congas',sound:'Hand drums',catalog:true},ride:{name:'Ride',sound:'Ride cymbal',catalog:true}
 };
 const grooves={
   synthwave:{range:[92,116],parts:['bass','arp','chords','drums','lead','air','answer','accent']},
   vaporwave:{range:[64,84],parts:['chords','air','bass','drums','shaker','lead','bells','accent']},
   house:{range:[116,128],parts:['drums','bass','clav','chords','organ','tamb','shaker','rim']},
-  liquid:{range:[164,176],parts:['drums','bass','keys','chords','shaker','air','rim','swell']}
+  liquid:{range:[164,176],parts:['drums','bass','keys','chords','shaker','air','rim','swell']},
+  ...Object.fromEntries(Object.entries(catalogProfiles).map(([id,p])=>[id,{range:p.range,parts:p.parts}]))
 };
 function startingTempo(style,seed){
   const [lo,hi]=grooves[style].range;
@@ -104,6 +108,7 @@ const harmonyStyles = {
   liquid:{major:[4,5,4,6,3,7,0],minor:[7,0,5,6,5,7,3],hold:.45,common:1.8,fifth:1.7}
 };
 function harmonyFor(key,bars,seed,style,version=5){
+  if(catalogProfiles[style])return catalogProgression(catalogProfiles[style],bars,seed);
   const profile=harmonyStyles[style],major=keyList[key][1];
   const home=0,relative=major?5:2,weights=major?profile.major:profile.minor;
   const openings=style==='vaporwave'?[home,relative,3,relative]:style==='house'?[home,home,3,relative]:[home,home,relative,5];
@@ -132,11 +137,16 @@ function chordName(key,degree,style){
   const interval=n=>(scale[(degree+n)%7]-scale[degree]+12)%12;
   const name=notes[(root+scale[degree])%12];
   const quality=interval(4)===6?'dim':interval(2)===3?'m':'';
+  if(['warm','soul','jazz'].includes(catalogProfiles[style]?.harmony)){
+    if(quality==='dim')return name+'m7♭5';
+    return name+(interval(6)===11?'maj7':quality+'7');
+  }
   if(style!=='vaporwave')return name+quality;
   const seventh=interval(6)===11?'maj':quality;
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
+  if(catalogProfiles[styleId])return arrangeCatalog(key,bars,seed,styleId,section,song);
   const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId,version):null;
   const tune=makeScore(key,bars,seed,plan);
   if(styleId==='classic')return tune.map(n=>({...n,track:'chords'}));
@@ -396,7 +406,7 @@ function advanceSong(seed,song,style,version=5){
 }
 function songTone(seed){return cycleHash(seed,43)}
 const anchors={synthwave:['organ','answer','chords'],vaporwave:['keys','bells','organ'],house:['clav','organ','chords'],liquid:['mallet','keys','chords']};
-function cycleVoice(style,seed){return anchors[style][cycleHash(seed,31)%3]}
+function cycleVoice(style,seed){const profile=catalogProfiles[style];return (profile?[profile.pad,...profile.colors]:anchors[style])[cycleHash(seed,31)%3]}
 function buildMethod(seed,song){
   const method=cycleHash(seed,47)%3;
   return method===song?.lastBuild?(method+1)%3:method;

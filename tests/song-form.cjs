@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 const context = vm.createContext({});
-for (const file of ['audio.js','arrangement.js']) {
+for (const file of ['audio.js','style-catalog.js','arrangement.js']) {
   vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context);
 }
 const { styles, defaultMix, arrange, cycleForm, advanceSong, restoreMix, instruments, harmonyFor, chordName, nearestVoicing } =
@@ -23,7 +23,7 @@ assert.equal(chordName('C major',4,'vaporwave'),'G9');
 assert.equal(chordName('G major',2,'vaporwave'),'Bm7(♭9)');
 // From Dm9 to Fmaj9, keep A, C and E still while F moves up to G.
 assert.deepEqual(nearestVoicing([57,60,64,67],[53,57,60,64]),[55,57,60,64]);
-for (const style of Object.keys(styles)) {
+for (const style of Object.keys(legacyScores)) {
   const mix = defaultMix(style,5);
   const oldScore=arrange('D minor',4,4581,style,'Hook',4);
   assert.equal(createHash('sha256').update(JSON.stringify(oldScore)).digest('hex').slice(0,16),legacyScores[style]);
@@ -76,7 +76,7 @@ for (const style of Object.keys(styles)) {
 }
 assert.ok(forms.size>=6);
 const {grooves,startingTempo,sectionTempo}=vm.runInContext('({grooves,startingTempo,sectionTempo})',context);
-for(const style of Object.keys(styles)){
+for(const style of Object.keys(legacyScores)){
   const [lo,hi]=grooves[style].range;
   const openings=new Set(),tempos=new Set();
   for(let seed=0;seed<32;seed++){
@@ -124,7 +124,7 @@ for (const [style,seed,counts] of [['synthwave',781,[7,15,29.5]],['vaporwave',46
 console.log('Verified repeatable pluck and cassette-key answers, lead rests and quiet sections.');
 
 const ambience=['choir','strings','surface'];
-for(const style of Object.keys(styles)){
+for(const style of Object.keys(legacyScores)){
   for(const track of ambience){
     assert.equal(Boolean(defaultMix(style,8)[track]),style==='vaporwave');
     assert.ok(!defaultMix(style,7)[track]);
@@ -156,3 +156,48 @@ for(const key of Object.keys(vm.runInContext('keyList',context)))for(let seed=0;
   }
 }
 console.log('Verified held chord tones, string answers, record surface and versioned mixes.');
+
+const {catalogGroups,catalogProfiles,catalogPalette,catalogSounds,catalogKits,selectableSounds,validSounds,applyInstrumentSound}=
+  vm.runInContext('({catalogGroups,catalogProfiles,catalogPalette,catalogSounds,catalogKits,selectableSounds,validSounds,applyInstrumentSound})',context);
+for(const id of Object.keys(legacyScores)){
+  assert.deepEqual(arrange('D minor',8,17,id,'Hook',9),arrange('D minor',8,17,id,'Hook',8));
+  assert.deepEqual(defaultMix(id,9),defaultMix(id,8));
+}
+const listed=Object.values(catalogGroups).flat();
+assert.equal(listed.length,20);
+assert.deepEqual([...new Set(listed)].sort(),Object.keys(styles).sort());
+const fingerprints=new Set();
+for(const [id,profile] of Object.entries(catalogProfiles)){
+  const palette=catalogPalette(profile);
+  assert.equal(new Set(palette).size,10);
+  assert.ok(palette.every(track=>instruments[track]));
+  assert.ok(profile.parts.every(track=>palette.includes(track)));
+  assert.ok(catalogSounds[profile.bass]&&catalogSounds[profile.lead]&&catalogKits[profile.kit]);
+  for(const key of ['C major','E minor'])for(const seed of [0,73,1099]){
+    for(const section of ['Hook','Bridge','Breakdown','Rest','Build']){
+      const score=arrange(key,4,seed,id,section,9,{stage:1});
+      assert.deepEqual(score,arrange(key,4,seed,id,section,9,{stage:1}));
+      assert.ok(score.some(n=>defaultMix(id,9)[n.track]));
+      assert.ok(score.every(n=>palette.includes(n.track)&&n.duration>0&&n.beat+n.duration<=16.00001&&
+        n.velocity>0&&Number.isFinite(n.pitch)&&(!n.voice||catalogSounds[n.voice])));
+      if(section==='Hook')assert.deepEqual([...new Set(score.map(n=>n.track))].sort(),Array.from(palette).sort());
+    }
+  }
+  const signature=arrange('D minor',8,17,id,'Hook',9).filter(n=>defaultMix(id,9)[n.track])
+    .map(n=>[n.track,n.hit,n.pitch,n.beat,n.duration]);
+  fingerprints.add(JSON.stringify(signature));
+  let state={seed:17,song:{stage:0}};
+  for(let i=0;i<12;i++)state=advanceSong(state.seed,state.song,id,9);
+  assert.notEqual(state.seed,17);
+}
+assert.equal(fingerprints.size,Object.keys(catalogProfiles).length);
+for(const [role,ids] of Object.entries(selectableSounds)){
+  for(const id of ids){
+    const overrides=validSounds({[role]:id});
+    const n=applyInstrumentSound({track:role,pitch:60,beat:2,tone:'house'},overrides);
+    assert.equal(role==='drums'?n.kit:n.voice,id);
+    assert.equal(n.beat,2);
+  }
+}
+assert.equal(Object.keys(validSounds({bass:'missing',drums:'acid'})).length,0);
+console.log('Verified 20 selectable styles, ten playable parts for each added style, sound choices and distinct score patterns.');
