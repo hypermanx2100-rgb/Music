@@ -24,7 +24,7 @@ function crossfadeAudio(boundary){
  const previous=audio,next=new AudioEngine(previous.ctx);
  next.sharedImpulse=previous.convolver.buffer;next.noise=previous.noise;
  next.hallIR=previous.hallIR;next.surfaceBuffer=previous.surfaceBuffer;
- next.volume=previous.volume;next.samples=previous.samples;next.ready();next.context=null;
+ next.volume=previous.volume;next.samples=previous.samples;next.soundDesignEnabled=soundDesignEnabled;next.ready();next.context=null;
  next.master.gain.setValueAtTime(0,next.ctx.currentTime);
  next.master.gain.setValueAtTime(0,boundary);next.master.gain.linearRampToValueAtTime(next.volume,boundary+.24);
  previous.releaseVoices(boundary);previous.master.gain.setTargetAtTime(.0001,boundary,.22);
@@ -34,6 +34,7 @@ function crossfadeAudio(boundary){
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
 const currentArrangementVersion=14;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
+let soundDesignEnabled=false;
 let requestStyle=null,soundOverrides={},studioEnabled=true,mediaSource='live',freshOnPlay=false,voiceSeed=seed,takeIndex=0,pendingTake=null;
 let styleGroup=Object.keys(catalogGroups)[0];
 function groupForStyle(id){
@@ -80,6 +81,7 @@ function canAddInstrument(track){
   return arrangementVersion>=3||!['accent','organ','rim','mallet','clav'].includes(track);
 }
 function mixer(){
+  paintSoundDesign();
   $('pads').replaceChildren();
   $('sounds').hidden=styleId==='classic'||arrangementVersion<9;
   for(const [track,enabled] of Object.entries(mix)){
@@ -231,6 +233,7 @@ async function start(){
         new Promise(resolve=>setTimeout(resolve,180))]);
     }
     if(request!==token)return;
+    audio.soundDesignEnabled=soundDesignEnabled;
     audio.setVaporMix(styleId==='vaporwave'&&arrangementVersion>=4,seconds);
     audio.setStudio(styleId,studioEnabled,seed,seconds);
     for(const track of Object.keys(instruments))audio.fade(track,Boolean(mix[track]),true);
@@ -363,7 +366,7 @@ $('audition').onclick=async()=>{
    const when=audio.ctx.currentTime+.02;
    const beat=60/bpm();
    if(studioEnabled||score.character||(score.groove && patchIndex===styles[styleId].patch)){
-     audio.setVaporMix(styleId==='vaporwave',beat);audio.setStudio(styleId,studioEnabled,seed,beat);
+     audio.soundDesignEnabled=soundDesignEnabled;audio.setVaporMix(styleId==='vaporwave',beat);audio.setStudio(styleId,studioEnabled,seed,beat);
      audio.beginPhrase(score,p,when,beat);audio.fade('chords',true,true);
      audio.event(p,{...notes[0],track:'chords'},when,1.45,knobs);
    }else audio.sound(p,notes[0],when,1.45,knobs);
@@ -383,14 +386,14 @@ function library(){show('Patch Library');patches.forEach((p,i)=>choice(p.name,p.
 function saved(){try{return JSON.parse(localStorage.getItem('phaseform.sessions.v1')||'[]')}catch{return []}}
 function sessions(){show('Saved Sessions');const list=saved();if(!list.length){body.innerHTML='<p class="empty">Your saved sessions will appear here. Use “Save session” to keep a patch and its composition on this device.</p>';return}
  list.forEach(s=>choice(s.name,patches[s.patch].name+' · '+s.key+' · '+s.bpm+' BPM',patches[s.patch].color,false,()=>{
-  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;studioEnabled=s.studio??(arrangementVersion>=10);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
+  $('key').value=s.key;$('length').value=s.bars;$('bpm').value=s.bpm;styleId=s.style||'classic';styleGroup=groupForStyle(styleId);tempoHome=s.tempoHome??s.bpm;$('drift').checked=Boolean(s.drift);$('modulate').checked=Boolean(s.modulate);$('evolveEffects').checked=s.evolveEffects??true;freshOnPlay=false;$('mode').value=s.mode||'fixed';arrangementVersion=s.arrangementVersion||1;takeIndex=s.take??0;studioEnabled=s.studio??(arrangementVersion>=10);setSoundDesign(s.soundDesign===true);mix=restoreMix(s.mix);soundOverrides=arrangementVersion>=9?validSounds(s.sounds):{};loop=Boolean(s.loop);$('loop').setAttribute('aria-pressed',loop);mixer();seed=s.seed;voiceSeed=s.voiceSeed??seed;variation=s.variation;usePatch(s.patch,s.knobs);refreshScore();section=s.section||'Hook';song=s.song||null;score=notesFor(seed,section);held=s.held||null;sectionIndex=s.sectionIndex||0;$('develop').value=s.develop||'loop';holdUI();phraseTitle();drawRoll();d.close();notify('Session loaded')
  }));
 }
 $('save').onclick=()=>{
  show('Save session');body.innerHTML='<form><label>Session name<input class="dialoginput" required maxlength="64"></label><button class="primary">Save session</button></form>';
  const input=body.querySelector('input');input.value=patch().name+' '+String(variation).padStart(2,'0');input.select();
  body.querySelector('form').onsubmit=e=>{e.preventDefault();if(!input.value.trim())return;
- const session={take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
+ const session={soundDesign:soundDesignEnabled,take:takeIndex,voiceSeed,tempoHome,drift:$('drift').checked,modulate:$('modulate').checked,evolveEffects:$('evolveEffects').checked,name:input.value.trim(),patch:patchIndex,knobs,seed,variation,arrangementVersion,style:styleId,mix,studio:studioEnabled,sounds:soundOverrides,mode:$('mode').value,section,song,held,sectionIndex,develop:$('develop').value,loop,key:$('key').value,bars:+$('length').value,bpm:bpm()};
  try{localStorage.setItem('phaseform.sessions.v1',JSON.stringify([session,...saved()]));d.close();notify('Session saved on this device')}catch{notify('Device storage is unavailable')}
  }
 };
@@ -458,6 +461,15 @@ $('hold').onclick=()=>{
  invalidateQueue();holdUI();
 };
 $('develop').onchange=()=>{sectionIndex=0;invalidateQueue()};
+function paintSoundDesign(){
+ const available=Boolean(toneStyles[styleId]);
+ $('genreTone').checked=soundDesignEnabled;$('genreTone').disabled=!available;
+ $('genreToneStatus').textContent=available?(soundDesignEnabled?'On · '+toneStyles[styleId].description:'Off · Current sound. Switch on to compare the same groove.'):'Available with a music style.';
+}
+function setSoundDesign(enabled){
+ soundDesignEnabled=enabled;audio.soundDesignEnabled=enabled;paintSoundDesign();
+}
+$('genreTone').onchange=()=>setSoundDesign($('genreTone').checked);
 $('sounds').onclick=()=>{
  show('Instrument sounds');
  const mode=document.createElement('label'),toggle=document.createElement('input');

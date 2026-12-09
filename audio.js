@@ -143,7 +143,7 @@ class AudioEngine {
     }
   }
   beginPhrase(score,patch,origin,beat){
-    this.characterStyle=score.character;
+    this.characterStyle=score.character;this.phraseBeat=beat;
     if(this.stage){this.stage.beat=beat;this.stage.seed=score.performanceSeed??score.groove?.seed??this.stage.seed}
     if(this.stage)this.stage.phrase(score,origin,beat);
     if(!score.groove)return;
@@ -475,6 +475,8 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.01)}
   }
   catalogNote(n,start,hold){
+    const design=this.soundDesignEnabled?toneSettings(this.characterStyle,n,hold,this.phraseBeat):null;
+    if(design)return this.designedCatalogNote(n,start,hold,design);
     const c=this.ctx,p=characterSounds[n.voice]||catalogSounds[n.voice],hz=440*2**((n.pitch-69)/12);
     const expression=n.expression;
     const keys=expression&&['tines','garageKeys','dustyKeys','glass'].includes(n.voice);
@@ -521,6 +523,63 @@ class AudioEngine {
       if(keys&&ratio===1&&type==='sine'){
         const hammer=c.createOscillator(),depth=c.createGain();hammer.frequency.value=hz;
         depth.gain.setValueAtTime(hz*(n.voice==='dustyKeys'?.24:.48)*( .45+n.velocity*n.velocity),start);
+        depth.gain.setTargetAtTime(hz*.014,start,.16);
+        hammer.connect(depth).connect(osc.frequency);sources.push(hammer);nodes.push(depth);
+      }
+      osc.connect(gain);
+      if(p.spread){
+        const side=c.createStereoPanner();
+        side.pan.value=Math.min(.95,p.spread*(expression?.width??1)*(.5+.5*(n.motionScale??1)))*(sources.length%2?1:-1);
+        gain.connect(side).connect(filter);nodes.push(side);
+      }else gain.connect(filter);
+      sources.push(osc);nodes.push(gain);
+    }
+    const voice={sources,envelope:env};this.voices.add(voice);
+    sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...nodes,...sources])node.disconnect()};
+    for(const source of sources){source.start(start);source.stop(end+.012)}
+  }
+  designedCatalogNote(n,start,hold,design){
+    const c=this.ctx,p=characterSounds[n.voice]||catalogSounds[n.voice],hz=440*2**((n.pitch-69)/12);
+    const expression=n.expression;
+    const keys=expression&&['tines','garageKeys','dustyKeys','glass'].includes(n.voice);
+    const bloom=expression&&['analogBrass','darkBrass','cloud','superSaw','wideSaw'].includes(n.voice);
+    const filter=c.createBiquadFilter(),env=c.createGain(),pan=c.createStereoPanner();
+    let end=start+hold+(p.tail??.09)*(n.tailScale??1)*(expression?.release??1);
+    const peak=n.velocity*p.level;
+    const tint=(n.timbre??1)*(expression?.tone??1);
+    end=applyToneEnvelope(filter,env,{start,hold,peak,baseSustain:p.sustain,settings:design,brightness:tint,tailScale:n.tailScale??1,sampleRate:c.sampleRate});
+    pan.pan.value=n.track==='bass'?0:n.track==='guitar'?-.30:n.track==='arp'?.32:.14;
+    const sources=[],nodes=[filter,env,pan];
+    if(design?.drive){
+      const drive=c.createWaveShaper();drive.curve=toneDriveCurve(design.drive);drive.oversample='2x';
+      filter.connect(drive).connect(env);nodes.push(drive);
+    }else filter.connect(env);
+    env.connect(pan).connect(this.input(n.track));
+    if(design?.pulse&&n.track==='chords'&&hold>.3){
+      const lfo=c.createOscillator(),depth=c.createGain();lfo.frequency.value=2/(this.phraseBeat||.5);
+      depth.gain.value=1200*design.pulse;lfo.connect(depth).connect(filter.detune);sources.push(lfo);nodes.push(depth);
+    }
+    let motion;
+    if(p.vibrato||(bloom&&hold>.7)||design?.vibrato){
+      const lfo=c.createOscillator();motion=c.createGain();
+      lfo.frequency.value=p.vibrato||design?.vibrato?4.85:.18+expression.touch*.13;motion.gain.setValueAtTime(0,start);
+      motion.gain.setTargetAtTime((design?.vibrato||p.vibrato||2.8)*(expression?.motion??1),start+Math.min(design?.vibrato ? .22 : .12,hold*.35),.13);
+      lfo.connect(motion);sources.push(lfo);nodes.push(motion);
+    }
+    for(const [type,ratio,level,cents=0] of p.waves){
+      const osc=c.createOscillator(),gain=c.createGain();osc.type=type;gain.gain.value=level;
+      const detune=cents*(n.motionScale??1)*(expression?.motion??1)*(design?.detune??1);
+      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune-(n.slide?180:0),start);
+      if(n.slide)osc.detune.setTargetAtTime(detune,start,.030);
+      if(motion)motion.connect(osc.detune);
+      if(keys&&ratio>1){
+        const decay=(n.voice==='garageKeys'?.11:.21)/Math.sqrt(ratio);
+        gain.gain.setValueAtTime(level*(.7+n.velocity*.65)*(design?.strike??1),start);
+        gain.gain.setTargetAtTime(level*.06,start+.006,decay);
+      }
+      if(keys&&ratio===1&&type==='sine'){
+        const hammer=c.createOscillator(),depth=c.createGain();hammer.frequency.value=hz;
+        depth.gain.setValueAtTime(hz*(n.voice==='dustyKeys'?.24:.48)*( .45+n.velocity*n.velocity)*(design?.strike??1),start);
         depth.gain.setTargetAtTime(hz*.014,start,.16);
         hammer.connect(depth).connect(osc.frequency);sources.push(hammer);nodes.push(depth);
       }

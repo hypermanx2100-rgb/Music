@@ -29,7 +29,7 @@ async function exportGroove(){
   try{
     const context=new OfflineAudioContext(2,Math.ceil(duration()*rate),rate);
     const renderer=new AudioEngine(context);
-    renderer.volume=audio.volume;
+    renderer.volume=audio.volume;renderer.soundDesignEnabled=soundDesignEnabled;
     await renderer.prepare(sound,events.filter(n=>n.track==='chords'));
     if(studio&&events.some(n=>n.track==='drums'))await loadStudioKit(context,kit);
     renderer.setVaporMix(vaporMix,seconds);

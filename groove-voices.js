@@ -170,11 +170,16 @@ class GrooveVoices {
       peak=.37*v;attack=p.attack;tail=p.release;body=.85;decay=.67;
     }
     attack*=n.expression?.attack??1;tail*=n.expression?.release??1;
-    const crest=start+Math.min(hold*.7,attack),end=start+hold,stop=end+tail*2**(release*2);
+    const crest=start+Math.min(hold*.7,attack),end=start+hold;
+    let stop=end+tail*2**(release*2);
     env.gain.setValueAtTime(.00001,start);env.gain.linearRampToValueAtTime(peak,crest);
     env.gain.setTargetAtTime(peak*body,crest,decay);
     env.gain.setValueAtTime(peak*(body+(1-body)*Math.exp(-(end-crest)/decay)),end);
     env.gain.exponentialRampToValueAtTime(.00001,stop);
+    if(this.engine.soundDesignEnabled){
+      const settings=toneSettings(this.engine.characterStyle,n,hold,this.engine.phraseBeat);
+      if(settings)stop=applyToneEnvelope(f,env,{start,hold,peak,baseSustain:body,settings,brightness:bright,tailScale:2**(release*2),sampleRate:c.sampleRate});
+    }
     const voice={sources,envelope:env};this.engine.voices.add(voice);
     sources[0].onended=()=>{
       this.engine.voices.delete(voice);
