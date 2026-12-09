@@ -29,7 +29,7 @@ class StudioMix {
   constructor(engine,style){
     this.engine=engine;this.ctx=engine.ctx;this.kit=studioKit(style);
     this.profile=studioSpace(style);this.levels=new Map();this.strikes=new Set();
-    this.sends=[];this.ducked=[];this.nodes=[];
+    this.sends=[];this.ducked=[];this.nodes=[];this.shaped=[];
     const c=this.ctx,profile=this.profile;
     this.kitOutput=c.createGain();
     // These recordings carry a longer drum body than the synthesized strikes.
@@ -57,6 +57,39 @@ class StudioMix {
       for(const track of ['bass','chords','air','choir','strings','organ']){
         const bus=engine.bus(track);bus.disconnect(engine.dry);bus.connect(this.duck);this.ducked.push(bus);
       }
+    }
+  }
+  phrase(score,origin,beat){
+    if(!score.character)return;
+    const c=this.ctx,p=genreCharacter[score.character],now=Math.max(origin,c.currentTime);
+    if(!this.echo){
+      this.echo=c.createDelay(4);
+      const low=c.createBiquadFilter(),high=c.createBiquadFilter(),feedback=c.createGain(),pan=c.createStereoPanner(),send=c.createGain();
+      low.frequency.value=Math.min(4200,p.cutoff);high.type='highpass';high.frequency.value=380;
+      feedback.gain.value=p.feedback;send.gain.value=p.echo;pan.pan.value=-.52;
+      high.connect(this.echo).connect(low).connect(send).connect(pan).connect(this.engine.dry);
+      low.connect(feedback).connect(this.echo);
+      for(const track of ['chords','lead','arp','guitar','harp']){
+        const bus=this.engine.bus(track);bus.connect(high);this.sends.push([bus,high]);
+      }
+      this.nodes.push(this.echo,low,high,feedback,pan,send);
+      for(const track of ['chords','air','organ','strings']){
+        if(score.character==='vaporwave')continue;
+        const bus=this.engine.bus(track),destination=this.ducked.includes(bus)?this.duck:this.engine.dry;
+        const filter=c.createBiquadFilter(),balance=c.createStereoPanner();
+        filter.frequency.value=p.cutoff;filter.Q.value=.62;balance.pan.value=track==='strings'?p.pan:-p.pan;
+        bus.disconnect(destination);bus.connect(filter).connect(balance).connect(destination);
+        this.shaped.push([bus,filter,destination]);this.nodes.push(filter,balance);
+      }
+    }
+    this.echo.delayTime.setTargetAtTime(Math.min(3.9,p.delay*beat),now,.08);
+    const span=Math.max(...score.map(n=>n.beat+n.duration));
+    for(const [,filter] of this.shaped){
+      const freq=filter.frequency;
+      freq.cancelScheduledValues(now);
+      freq.setValueAtTime(freq.value,now);
+      freq.exponentialRampToValueAtTime(p.cutoff*.55,now+.12);
+      freq.exponentialRampToValueAtTime(p.cutoff,Math.max(now+.2,origin+span*beat*.8));
     }
   }
   drum(note,start){
@@ -101,6 +134,7 @@ class StudioMix {
     this.release(this.ctx.currentTime);
     if(!this.strikes.size)this.clearKit();
     for(const [bus,input] of this.sends)bus.disconnect(input);
+    for(const [bus,filter,destination] of this.shaped){bus.disconnect(filter);bus.connect(destination)}
     for(const bus of this.ducked){bus.disconnect(this.duck);bus.connect(this.engine.dry)}
     this.duck?.disconnect();
     for(const node of this.nodes)node.disconnect();

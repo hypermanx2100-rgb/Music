@@ -49,9 +49,21 @@
 #styles .styleChoice[hidden]{display:none}
 @media(max-width:650px){#styleGroups{padding-inline:8px;gap:0}#styleGroups button{font-size:11px;padding-inline:6px;min-height:44px}.styleHeading{padding-inline:10px}}
 .soundSelect{display:grid;grid-template-columns:minmax(60px,1fr) minmax(0,2.3fr);align-items:center;gap:8px;margin:8px 0;color:var(--muted);font-size:13px}
-.soundSelect select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:6px;background:#211e27;color:var(--text);font:inherit}
+.soundSelect select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:6px;background:#211e27;color:#eee7f7;font:inherit}
 #sounds[hidden]{display:none}
 
 .studioToggle{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600}
 .studioToggle input{width:18px;height:18px;accent-color:var(--violet)}
 .exportControls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-left:auto}
+
+.hero{height:320px}
+.hero .heroText{padding:18px 22px;display:flex;align-items:center;gap:12px;pointer-events:none}
+.hero .patchlabel,.hero .tags{display:none}
+.hero h2{font-size:21px;letter-spacing:-.5px;margin:0}
+#visualModes{position:absolute;right:18px;top:14px;display:flex;gap:4px;z-index:2}
+#visualModes button{min-height:40px;padding:7px 10px;border:1px solid #6a5b8055;background:#12101c99;border-radius:6px;color:#a5a1ba;font-size:12px}
+#visualModes button[aria-pressed=true]{color:#faf0ff;border-color:#b69ae0;background:#392f51}
+.hero.expanded .heroText,.hero:fullscreen .heroText{padding:24px}
+.hero.expanded #visualModes,.hero:fullscreen #visualModes{top:20px}
+.hero.expanded h2,.hero:fullscreen h2{font-size:24px}
+@media(max-width:650px){.hero{height:300px}.hero .heroText{padding:15px}.hero h2{font-size:17px}#visualModes{top:45px;right:12px;left:12px;justify-content:flex-end}#visualModes button{min-height:36px;font-size:11px;padding:6px 9px}.hero.expanded #visualModes,.hero:fullscreen #visualModes{top:65px}.hero.expanded .heroText,.hero:fullscreen .heroText{padding:20px}}

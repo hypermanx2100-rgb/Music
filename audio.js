@@ -45,7 +45,7 @@ class AudioEngine {
       this.convolver.buffer=ir; this.convolver.connect(this.wet);
       this.master=c.createGain(); this.master.gain.value=this.volume;
       const limiter=c.createDynamicsCompressor(); limiter.threshold.value=-12; limiter.ratio.value=6;
-      this.dry.connect(limiter);this.wet.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=256;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
+      this.dry.connect(limiter);this.wet.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.45;this.analyser.minDecibels=-85;this.analyser.maxDecibels=-15;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
     }
     if(!this.context)await this.ctx.resume();
   }
@@ -143,7 +143,9 @@ class AudioEngine {
     }
   }
   beginPhrase(score,patch,origin,beat){
+    this.characterStyle=score.character;
     if(this.stage){this.stage.beat=beat;this.stage.seed=score.performanceSeed??score.groove?.seed??this.stage.seed}
+    if(this.stage)this.stage.phrase(score,origin,beat);
     if(!score.groove)return;
     this.groove??=new GrooveVoices(this,score.groove.style,patch);
     if(score.groove.hall&&!this.hall)this.connectVaporHall();
@@ -472,11 +474,11 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.01)}
   }
   catalogNote(n,start,hold){
-    const c=this.ctx,p=catalogSounds[n.voice],hz=440*2**((n.pitch-69)/12);
+    const c=this.ctx,p=characterSounds[n.voice]||catalogSounds[n.voice],hz=440*2**((n.pitch-69)/12);
     const filter=c.createBiquadFilter(),env=c.createGain(),pan=c.createStereoPanner();
-    const end=start+hold+(p.tail??.09),peak=n.velocity*p.level;
+    const end=start+hold+(p.tail??.09)*(n.tailScale??1),peak=n.velocity*p.level;
     filter.Q.value=p.q??.68;
-    const closed=Math.min(9600,hz*p.closed),open=Math.min(14000,hz*p.open*(.52+n.velocity*.8));
+    const closed=Math.min(9600,hz*p.closed*(n.timbre??1)),open=Math.min(14000,hz*p.open*(.52+n.velocity*.8)*(n.timbre??1));
     filter.frequency.setValueAtTime(open,start);filter.frequency.setTargetAtTime(closed,start,p.decay);
     const attack=Math.min(p.attack??.006,hold*.4);
     env.gain.setValueAtTime(.0001,start);
@@ -495,10 +497,17 @@ class AudioEngine {
     }
     for(const [type,ratio,level,cents=0] of p.waves){
       const osc=c.createOscillator(),gain=c.createGain();osc.type=type;gain.gain.value=level;
-      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(cents-(n.slide?180:0),start);
-      if(n.slide)osc.detune.setTargetAtTime(cents,start,.030);
+      const detune=cents*(n.motionScale??1);
+      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune-(n.slide?180:0),start);
+      if(n.slide)osc.detune.setTargetAtTime(detune,start,.030);
       if(motion)motion.connect(osc.detune);
-      osc.connect(gain).connect(filter);sources.push(osc);nodes.push(gain);
+      osc.connect(gain);
+      if(p.spread){
+        const side=c.createStereoPanner();
+        side.pan.value=Math.min(.95,p.spread*(.5+.5*(n.motionScale??1)))*(sources.length%2?1:-1);
+        gain.connect(side).connect(filter);nodes.push(side);
+      }else gain.connect(filter);
+      sources.push(osc);nodes.push(gain);
     }
     const voice={sources,envelope:env};this.voices.add(voice);
     sources[0].onended=()=>{this.voices.delete(voice);for(const node of [...nodes,...sources])node.disconnect()};
@@ -507,6 +516,12 @@ class AudioEngine {
   event(patch,n,start,hold,knobs){
     if(this.stage&&n.track==='drums'&&this.stage.drum(n,start))return;
     if(n.voice)return this.catalogNote(n,start,hold);
+    if(n.chordVoice&&patch===patches[styles[this.characterStyle]?.patch]){
+      this.wet.gain.setTargetAtTime(knobs[2]*.0085,this.ctx.currentTime,.03);
+      const brightness=2**((knobs[0]-patch.knobs[0])/65);
+      return this.catalogNote({...n,voice:n.chordVoice,timbre:(n.timbre??1)*brightness,
+        motionScale:knobs[1]/Math.max(1,patch.knobs[1]),tailScale:2**((knobs[3]-patch.knobs[3])/45)},start,hold);
+    }
     if(this.groove?.inputs.has(n.track)){
       if(n.track==='chords')this.wet.gain.setTargetAtTime(knobs[2]*.0085,this.ctx.currentTime,.03);
       return this.groove.play(n,start,hold,knobs);

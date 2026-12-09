@@ -16,14 +16,18 @@ function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="current
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
 const audio=new AudioEngine();
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=10;
+const currentArrangementVersion=11;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
-let requestStyle=null,soundOverrides={},studioEnabled=true;
+let requestStyle=null,soundOverrides={},studioEnabled=true,mediaSource='live';
 let styleGroup=Object.keys(catalogGroups)[0];
 function groupForStyle(id){
   return Object.keys(catalogGroups).find(name=>catalogGroups[name].includes(id))||styleGroup;
 }
 function defaultInstrumentSound(track){
+  if(track==='chords'&&arrangementVersion>=11&&patchIndex===styles[styleId]?.patch){
+    return characterSounds[genreCharacter[styleId]?.chord]?.name||'Cassette electric piano';
+  }
+  if(track==='bass'&&arrangementVersion>=11&&styleId==='liquid')return catalogSounds.reese.name;
   const profile=catalogProfiles[styleId];
   if(profile){
     if(track==='drums')return catalogKits[profile.kit].name;
@@ -105,63 +109,13 @@ function fitCanvas(canvas){
   if(canvas.height!==height)canvas.height=height;
   const ctx=canvas.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);return {ctx,w,h,ratio};
 }
-let heroArt=null,heroVisible=true;
+let heroVisible=true;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-function buildHeroArt(w,h,ratio){
-  // Draw static detail once at display resolution. Playback only composites two
-  // layers, leaving the main thread free to schedule notes on a phone.
-  function layer(){
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
-    const context=canvas.getContext('2d');context.scale(ratio,ratio);return canvas;
-  }
-  const background=layer(),ribbon=layer();
-  let ctx=background.getContext('2d');
-  const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#1c1825');bg.addColorStop(.5,'#191321');bg.addColorStop(1,'#111018');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-  const glow=ctx.createRadialGradient(w*.76,h*.55,0,w*.76,h*.55,w*.48);
-  glow.addColorStop(0,'#66518640');glow.addColorStop(.7,'#42245422');glow.addColorStop(1,'#0000');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
-  ctx.fillStyle='#baafdb21';for(let x=12;x<w;x+=15)for(let y=11;y<h;y+=15)ctx.fillRect(x,y,.9,.9);
-  ctx=ribbon.getContext('2d');
-  const colors=[['#9881e0','#b296ed','#f1d8ff','#bca7fd','#b59af3'],['#b76b77','#f29a7d','#f9d9ce','#efaa8a','#da7fab'],['#6c99c2','#63babb','#c2e6ec','#80c9d4','#86b7bf'],['#ae76b4','#cc8dcf','#ffe1eb','#dea9de','#b28ce8']][patchIndex];
-  const grad=ctx.createLinearGradient(w*.18,0,w,0);
-  for(let i=0;i<5;i++)grad.addColorStop(i/4,colors[i]);
-  ctx.strokeStyle=grad;ctx.globalCompositeOperation='screen';
-  // Project a folded ribbon. Each strand follows the same surface at a different depth.
-  for(let line=0;line<145;line++){
-    const s=line/144,edge=Math.abs(s-.5)*2;
-    ctx.lineWidth=line%6===0?.94:.52;
-    ctx.globalAlpha=.16+.30*edge**2+.15*(.5+.5*Math.cos(s*32));
-    ctx.beginPath();
-    for(let n=0;n<=300;n++){
-      const u=n/300,x=w*(.14+.92*u),amp=Math.min(1,u*2.4);
-      const fold=2*Math.PI*(u*1.92+.35*s+.10*Math.sin(5*u+s*2));
-      const envelope=.21+.92*Math.exp(-((u-.66)**2)/.105);
-      const y=h*(.56+.045*Math.cos(u*8)+amp*envelope*(.28*Math.sin(fold)+.15*Math.sin(fold*.59+s*4.7)+.12*(s-.5)*Math.cos(u*8)+.028*Math.sin(fold*2+s*5)));
-      if(n===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-    }
-    ctx.stroke();
-  }
-  return {background,ribbon,w,h,ratio,patch:patchIndex};
-}
+const musicVisualizer=new MusicVisualizer();
 function drawHero(t=0){
-  const {ctx,w,h,ratio}=fitCanvas($('waves'));if(!w||!h)return;
-  if(!heroArt||heroArt.w!==w||heroArt.h!==h||heroArt.ratio!==ratio||heroArt.patch!==patchIndex){
-    heroArt=buildHeroArt(w,h,ratio);
-    const fade=ctx.createLinearGradient(w*.12,0,w*.52,0);
-    fade.addColorStop(0,'#1c1825');fade.addColorStop(.47,'#1c1825d0');fade.addColorStop(1,'#1c182500');
-    heroArt.fade=fade;
-  }
-  let energy=0;
-  if(playing&&audio.analyser){
-    audio.analyser.getByteFrequencyData(audio.spectrum);
-    for(let i=1;i<=6;i++)energy+=audio.spectrum[i]/1530;
-  }
-  ctx.drawImage(heroArt.background,0,0,w,h);
-  ctx.save();ctx.globalCompositeOperation='screen';
-  ctx.translate(w*.58,h*.56);ctx.rotate(.012*Math.sin(t*.00032));
-  ctx.scale(1.025,1+energy*.32+.02*Math.sin(t*.00063));
-  ctx.drawImage(heroArt.ribbon,-w*.58,-h*.56,w,h);ctx.restore();
-  ctx.fillStyle=heroArt.fade;ctx.fillRect(0,0,w*.52,h);
+  const {ctx,w,h}=fitCanvas($('waves'));if(!w||!h)return;
+  musicVisualizer.read(audio.analyser,audio.ctx?.sampleRate||44100,playing);
+  musicVisualizer.draw(ctx,w,h,t,reducedMotion.matches);
 }
 function drawRoll(){
  const {ctx,w,h}=fitCanvas($('roll')),bars=+$('length').value,total=bars*4;
@@ -196,7 +150,7 @@ function updateTransport(){
  const label=playing?'Pause':'Play';
  if($('play').textContent!==label){$('play').innerHTML='<i>'+icon(playing?'pause':'play')+'</i>'+label;$('play').ariaLabel=label+' sequence'}
 }
-function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;pendingStyle=null;requestStyle=null;paintStyles();if(reset){position=0;queuedSeed=null}invalidateQueue=()=>true;generateLabel();audio.silence();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
+function stop(reset=true){token++;clearInterval(timer);cancelAnimationFrame(frame);clearTimeout(auditionTimer);if(playing)position=Math.min(duration(),Math.max(0,audio.ctx.currentTime-origin));playing=false;pendingStyle=null;requestStyle=null;paintStyles();if(reset){position=0;queuedSeed=null}invalidateQueue=()=>true;generateLabel();audio.silence();drawHero();$('audition').innerHTML='<i>'+icon('volume')+'</i>Audition';updateTransport()}
 function nextPhrase(){
   if(queuedSeed!==null){
     const intro=$('mode').value==='endless'&&arrangementVersion>=3;
@@ -313,14 +267,13 @@ async function start(){
       }
       position=Math.max(0,now-origin);
     }
-    let lastDraw=0,lastTransport=0;
+    let lastTransport=0;
     function tick(t){
       if(!playing)return;
       if(t-lastTransport>50){updateTransport();lastTransport=t}
-      if(t-lastDraw>65&&heroVisible&&!document.hidden&&!reducedMotion.matches){drawHero(t);lastDraw=t}
       frame=requestAnimationFrame(tick);
     }
-    schedule();timer=setInterval(schedule,40);frame=requestAnimationFrame(tick);
+    schedule();timer=setInterval(schedule,40);frame=requestAnimationFrame(tick);musicVisualizer.start();
   }catch(err){if(request===token){stop();notify('Playback could not start. Check the selected instrument and try again.')}console.error(err)}
 }
 function refreshScore(){
@@ -330,7 +283,7 @@ function resetPhrase(){
   held=null;song=arrangementVersion>=3&&$('mode').value==='endless'?{stage:0}:null;section=song&&arrangementVersion<6?'Intro':'Hook';sectionIndex=0;score=notesFor(seed,section);
   holdUI();phraseTitle();drawRoll();updateTransport();
 }
-function usePatch(index,values){stop();setPatch(index,values)}
+function usePatch(index,values){stop();setPatch(index,values);mixer()}
 function setPatch(index,values){patchIndex=index;knobs=values?[...values]:[...patch().knobs];$('patchTitle').textContent=patch().name;$('category').textContent=patch().category;$('synth').textContent=patch().engine;$('patchCount').textContent=String(index+1).padStart(2,'0')+' / 04';paintKnobs();drawHero()}
 $('play').onclick=()=>playing?stop(false):start();
 $('stop').onclick=()=>stop();$('loop').onclick=()=>{loop=!loop;invalidateQueue();$('loop').setAttribute('aria-pressed',loop)};
@@ -353,12 +306,12 @@ $('prev').onclick=()=>usePatch((patchIndex+3)%4);$('next').onclick=()=>usePatch(
 $('reset').onclick=()=>{knobs=[...patch().knobs];paintKnobs();notify('Patch controls reset')};
 $('audition').onclick=async()=>{
  $('recordedAudio').pause();stop();const request=token,p=patch();
- const tone=score.find(n=>n.track==='chords')||{pitch:62},notes=[{pitch:tone.pitch,velocity:.75}];
+ const tone=score.find(n=>n.track==='chords')||{pitch:62},notes=[{...tone,velocity:.75}];
  try{
    await audio.prepare(p,notes);if(request!==token)return;
    const when=audio.ctx.currentTime+.02;
    const beat=60/bpm();
-   if(studioEnabled||(score.groove && patchIndex===styles[styleId].patch)){
+   if(studioEnabled||score.character||(score.groove && patchIndex===styles[styleId].patch)){
      audio.setVaporMix(styleId==='vaporwave',beat);audio.setStudio(styleId,studioEnabled,seed,beat);
      audio.beginPhrase(score,p,when,beat);audio.fade('chords',true,true);
      audio.event(p,{...notes[0],track:'chords'},when,1.45,knobs);
@@ -422,6 +375,7 @@ function paintStyles(){
 }
 function applyStyle(id){
  styleId=id;seed=newSeed();variation=1;queuedSeed=null;
+ $('key').value=genreCharacter[id].key;
  tempoHome=startingTempo(id,seed);$('bpm').value=tempoHome;
  if(arrangementVersion<10)studioEnabled=true;
  arrangementVersion=currentArrangementVersion;soundOverrides={};mix=defaultMix(id,arrangementVersion);position=0;
@@ -449,6 +403,7 @@ $('sounds').onclick=()=>{
    studioEnabled=toggle.checked;
    if(playing){
      audio.setStudio(styleId,studioEnabled,seed,60/bpm());
+     audio.stage?.phrase(score,origin,60/bpm());
      if(studioEnabled)loadStudioKit(audio.ctx,soundOverrides.drums||studioKit(styleId));
    }
  };
@@ -479,6 +434,12 @@ $('addInstrument').onclick=()=>{
    choice(instrument.name,instrumentSound(track),'#bba1ef',false,()=>{mix[track]=true;audio.fade(track,true);if(track==='drums'&&studioEnabled&&audio.ctx)loadStudioKit(audio.ctx,soundOverrides.drums||studioKit(styleId));mixer();drawRoll();d.close()});
  }
 };
+for(const mode of ['spectrum','waveform','ribbons']){
+ const button=document.createElement('button');button.type='button';button.textContent=mode[0].toUpperCase()+mode.slice(1);
+ button.setAttribute('aria-pressed',musicVisualizer.mode===mode);
+ button.onclick=()=>{musicVisualizer.mode=mode;for(const b of $('visualModes').children)b.setAttribute('aria-pressed',b===button);drawHero()};
+ $('visualModes').append(button);
+}
 const hero=document.querySelector('.hero');
 if('IntersectionObserver' in window)new IntersectionObserver(([entry])=>{heroVisible=entry.isIntersecting}).observe(hero);
 function resizeHero(){requestAnimationFrame(()=>{drawHero();$('expand').ariaLabel=hero.classList.contains('expanded')||document.fullscreenElement?'Exit fullscreen':'Fullscreen visualizer'})}
@@ -490,7 +451,8 @@ $('expand').onclick=async()=>{
 };
 document.addEventListener('fullscreenchange',resizeHero);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hero.classList.contains('expanded')){hero.classList.remove('expanded');resizeHero()}});
-let mediaSource='live';
+// Keep exported playback on the native media path, independent of Web Audio
+// suspension when a phone locks its screen.
 $('recordedAudio').onplay=()=>{stop();mediaSource='recording'};
 $('repeatRecording').onchange=()=>{$('recordedAudio').loop=$('repeatRecording').checked};
 if('audioSession' in navigator){try{navigator.audioSession.type='playback'}catch{}}

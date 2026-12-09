@@ -149,7 +149,7 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
   if(catalogProfiles[styleId]){
     const notes=arrangeCatalog(key,bars,seed,styleId,section,song);
     if(version>=10)notes.performanceSeed=seed;
-    return notes;
+    return version>=11?stylePerformance(notes,styleId,seed,section):notes;
   }
   const plan=version>=5 && styleId!=='classic'?harmonyFor(key,bars,seed,styleId,version):null;
   const tune=makeScore(key,bars,seed,plan);
@@ -212,7 +212,7 @@ function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null){
     if(ambient)voiced.groove.hall=true;
   }
   if(version>=10)voiced.performanceSeed=seed;
-  return voiced;
+  return version>=11?stylePerformance(voiced,styleId,seed,section):voiced;
 }
 
 // Keep three singers in a middle register. Reuse the exact pitch of a shared

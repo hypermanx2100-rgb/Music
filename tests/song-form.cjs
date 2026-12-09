@@ -1,11 +1,11 @@
-// Run with node tests/song-form.cjs. The browser loads these two scripts in order.
+// Run with node tests/song-form.cjs. Load the browser's score dependencies.
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 const context = vm.createContext({});
-for (const file of ['audio.js','style-catalog.js','arrangement.js']) {
+for (const file of ['audio.js','style-catalog.js','genre-character.js','arrangement.js']) {
   vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context);
 }
 const { styles, defaultMix, arrange, cycleForm, advanceSong, restoreMix, instruments, harmonyFor, chordName, nearestVoicing } =
@@ -222,3 +222,35 @@ for(const kit of Object.keys(catalogKits)){
   assert.equal(Number(stream&0xfffffffffn),12*16384);
 }
 console.log('Verified the new and legacy scores play the same composition and every stereo kit has twelve complete strikes.');
+
+const {genreCharacter,characterSounds,keyList}=vm.runInContext('({genreCharacter,characterSounds,keyList})',context);
+for(const id of Object.keys(styles)){
+  const profile=genreCharacter[id];
+  assert.ok(keyList[profile.key]);
+  for(const key of ['D minor','F major'])for(const bars of [4,16])for(const seed of [0,791]){
+    for(const section of ['Hook','Rest','Build','Bridge','Breakdown']){
+      const before=arrange(key,bars,seed,id,section,10);
+      const after=arrange(key,bars,seed,id,section,11);
+      assert.equal(after.character,id);
+      assert.equal(after.performanceSeed,seed);
+      assert.deepEqual(after,arrange(key,bars,seed,id,section,11));
+      assert.deepEqual(after.groove,before.groove);
+      assert.ok(after.some(n=>defaultMix(id,11)[n.track]));
+      assert.ok(after.every((n,i)=>n.beat>=0&&n.duration>0&&n.beat+n.duration<=bars*4+.00001&&
+        n.velocity>0&&Number.isFinite(n.pitch)&&(!i||n.beat>=after[i-1].beat)&&
+        (!n.voice||catalogSounds[n.voice])&&(!n.chordVoice||characterSounds[n.chordVoice])));
+      // Voicing changes preserve the chord's pitch classes and drum timing.
+      assert.deepEqual(after.filter(n=>n.track==='drums'),before.filter(n=>n.track==='drums'));
+      for(let bar=0;bar<bars;bar++){
+        const pitchClasses=notes=>Array.from(new Set(notes.filter(n=>n.track==='chords'&&Math.floor(n.beat/4)===bar).map(n=>n.pitch%12))).sort();
+        assert.deepEqual(pitchClasses(after),pitchClasses(before));
+      }
+    }
+  }
+}
+// Sparse dub repeats come from the delay bus, not extra chord attacks.
+const dub=arrange('D minor',4,791,'dubTechno','Hook',11);
+assert.ok(dub.filter(n=>n.track==='chords').every(n=>n.beat%4<1.2));
+assert.ok(dub.filter(n=>n.track==='lead').length<arrange('D minor',4,791,'dubTechno','Hook',10).filter(n=>n.track==='lead').length);
+assert.ok(arrange('A minor',4,791,'liquid','Hook',11).filter(n=>n.track==='bass').every(n=>n.voice==='reese'));
+console.log('Verified version 11 across 20 styles: repeatable phrasing, chord harmony, phrase bounds, drum timing and playable voices.');
