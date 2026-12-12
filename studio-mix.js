@@ -129,8 +129,9 @@ class StudioMix {
     const kit=note.kit||this.kit,buffer=studioBuffers.get(kit);
     const type={kick:0,snare:1,hat:2}[note.hit];
     if(type===undefined)return false;
-    if(type===0&&this.duck&&!this.engine.muted.has('drums')){
-      const gain=this.duck.gain,depth=this.profile.duck*note.velocity;
+    const drumLevel=Math.min(1,this.engine.trackLevels?.drums??1);
+    if(type===0&&drumLevel>0&&this.duck&&!this.engine.muted.has('drums')){
+      const gain=this.duck.gain,depth=this.profile.duck*note.velocity*drumLevel;
       gain.cancelScheduledValues(start);
       gain.setTargetAtTime(1-depth,start,.004);
       gain.setTargetAtTime(1,start+.020,Math.min(.14,this.beat*.19));

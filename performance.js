@@ -74,7 +74,7 @@ function performanceEnergy(style,energy,section,bar,bars,seed,stage=0){
 function performanceTempo(style,energy,section,home,current){
  const rule=performanceStyles[style];
  const stretch=['ambient','vaporwave','synthwave','chillwave','tripHop'].includes(style)?12:7;
- const shifts={Rest:-stretch,Breakdown:-Math.round(stretch*.7),Bridge:-3,Build:2,Hook:0};
+ const shifts={Verse:-2,Rest:-stretch,Breakdown:-Math.round(stretch*.7),Bridge:-3,Build:2,Hook:0};
  const target=Math.max(rule.ranges[0][0],Math.min(rule.ranges[3][1],home+(shifts[section]||0)));
  return current+Math.max(-8,Math.min(8,target-current));
 }

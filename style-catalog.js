@@ -197,6 +197,7 @@ function arrangeCatalog(key,bars,seed,style,section,song,profile){
 // Filter frequencies are multiples of the played pitch, giving each patch
 // a comparable brightness throughout its register.
 const catalogSounds={
+  neon:{name:'Neon lead'},dusk:{name:'Dusk pluck'},nocturne:{name:'Sub pulse'},
   round:{name:'Round bass',waves:[['triangle',1,.9],['sine',2,.22]],open:7,closed:3,decay:.14,sustain:.76,level:.29},
   reese:{name:'Detuned Reese',waves:[['sawtooth',1,.60,-8],['sawtooth',1,.56,7],['sine',1,.42]],open:11,closed:5,decay:.15,sustain:.83,level:.27},
   chipBass:{name:'Triangle bass',waves:[['triangle',1,.95],['square',2,.095]],open:18,closed:11,decay:.055,sustain:.88,level:.30},
@@ -230,8 +231,8 @@ const catalogKits={
 };
 
 const selectableSounds={
-  bass:['round','upright','weight','drive','acid','reese','rubber','chipBass'],
-  lead:['flute','reed','glass','wideSaw','sync','pulse'],
+  bass:['nocturne','round','upright','weight','drive','acid','reese','rubber','chipBass'],
+  lead:['neon','dusk','flute','reed','glass','wideSaw','sync','pulse'],
   drums:Object.keys(catalogKits)
 };
 function validSounds(saved){

@@ -10,7 +10,7 @@ try:
  with sync_playwright() as pw:
   browser=pw.webkit.launch() if '--webkit' in sys.argv else pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--autoplay-policy=document-user-activation-required'])
   page=browser.new_page(**pw.devices['iPhone 13'],service_workers='block',accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto('http://127.0.0.1:'+str(server.server_port));page.wait_for_function('currentArrangementVersion===16')
+  page.goto('http://127.0.0.1:'+str(server.server_port));page.wait_for_function('currentArrangementVersion===17')
   assert page.locator('#intensityChoices button').count()==4
   for style in page.evaluate('Object.keys(styles)'):
    page.evaluate('style=>applyStyle(style)',style)
@@ -20,7 +20,7 @@ try:
     assert page.evaluate('()=>{const r=performanceStyles[styleId].ranges[energyIndex];return bpm()>=r[0]&&bpm()<=r[1]}')
    page.locator('#intensityChoices button').nth(0).click();assert page.evaluate('energyIndex')==0
    assert page.evaluate('score.every(n=>Number.isFinite(n.duration))')
-  page.evaluate("applyStyle('synthwave',makeTake('synthwave',4581,-1,16,{energy:3}))");page.select_option('#length','4');page.click('#play');page.wait_for_function("playing&&audio.fmStatus==='ready'")
+  page.evaluate("applyStyle('synthwave',makeTake('synthwave',4581,-1,17,{energy:3}))");page.select_option('#length','4');page.click('#play');page.wait_for_function("playing&&audio.fmStatus==='ready'")
   page.wait_for_timeout(1000)
   assert page.evaluate("()=>{const x=new Float32Array(2048);audio.analyser.getFloatTimeDomainData(x);return x.some(v=>Math.abs(v)>.0001)}")
   before=page.evaluate('energyIndex');page.click('#newTake')
@@ -29,14 +29,14 @@ try:
   page.click('#hold');finger=page.evaluate('JSON.stringify([score,held,seed,energyIndex])')
   page.uncheck('#fmEngine');page.check('#fmEngine');assert page.evaluate('JSON.stringify([score,held,seed,energyIndex])')==finger
   page.click('#play');page.click('#save');page.locator('.dialoginput').fill('Calm orchestration');page.locator('form button').click()
-  assert page.evaluate('saved()[0].energy===0&&saved()[0].arrangementVersion===16')
+  assert page.evaluate('saved()[0].energy===0&&saved()[0].arrangementVersion===17')
   fingerprint=page.evaluate('JSON.stringify([score,held,seed,mix,energyIndex])')
   page.reload();page.click('[data-nav=sessions]');page.get_by_role('button',name='Calm orchestration',exact=False).click();assert page.evaluate('JSON.stringify([score,held,seed,mix,energyIndex])')==fingerprint
   # Keep old saved arrangements on their original generator until explicitly replaced.
   page.evaluate("()=>{const old={...saved()[0],name:'Earlier v15',arrangementVersion:15,held:null};delete old.energy;localStorage.setItem('phaseform.sessions.v1',JSON.stringify([old,...saved()]))}")
   page.click('[data-nav=sessions]');page.get_by_role('button',name='Earlier v15',exact=False).click();assert page.evaluate('arrangementVersion===15&&!score.performance')
   assert 'Saved arrangement' in page.locator('#intensityDescription').inner_text()
-  page.locator('#intensityChoices button').nth(0).click();assert page.evaluate('arrangementVersion===16&&energyIndex===0')
+  page.locator('#intensityChoices button').nth(0).click();assert page.evaluate('arrangementVersion===17&&energyIndex===0')
   # Render the actual currently selected score and engine, including a long held chord.
   page.select_option('#exportFormat','mp3')
   with page.expect_download(timeout=60000) as download:page.click('#export')
@@ -50,7 +50,7 @@ try:
      const results=[];
      for(let energy=0;energy<4;energy++){
       const p=performanceProfile(style,0,energy),beat=60/((p.range[0]+p.range[1])/2),ctx=new OfflineAudioContext(2,44100*6,44100),engine=new AudioEngine(ctx);engine.fmEnabled=true;
-      const score=arrange('D minor',4,4581,style,'Hook',16,{stage:0},{take:0,energy}),mix=takeMix(style,0,16,energy),patch=patches[styles[style].patch];
+      const score=arrange('D minor',4,4581,style,'Hook',17,{stage:0},{take:0,energy}),mix=takeMix(style,0,17,energy),patch=patches[styles[style].patch];
       await engine.prepare(patch,score);if(engine.fmStatus!=='ready')throw Error('MSFA unavailable');
       await loadStudioKit(ctx,p.kit);engine.setVaporMix(style==='vaporwave',beat);engine.setStudio(style,true,4581,beat);engine.beginPhrase(score,patch,0,beat);
       for(const n of score)if(mix[n.track]&&n.beat*beat<5.5)engine.event(patch,n,n.beat*beat,n.duration*beat,patch.knobs);

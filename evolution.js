@@ -35,7 +35,7 @@ function journeyStep({style,seed,song,key,tempo,home,drift,modulate,version=12,e
 function productionProfile(style,seed,section,stage=0){
   const unit=salt=>cycleHash(seed,salt)/4294967296;
   const quiet=['Rest','Breakdown'].includes(section);
-  const contours={Hook:[.86,1.06],Build:[.55,1.20],Bridge:[.82,.96],Breakdown:[.72,.84],Rest:[.80,.48]};
+  const contours={Verse:[.72,.94],Hook:[.86,1.06],Build:[.55,1.20],Bridge:[.82,.96],Breakdown:[.72,.84],Rest:[.80,.48]};
   const contour=contours[section]||contours.Hook;
   return {
     section,seed,
@@ -56,7 +56,7 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   if(notes.take!==undefined){
     const take=takeProfile(style,notes.take,notes.takeVersion);production.room*=take.space;production.echo*=take.space;
   }
-  const palette=notes.takeVersion>=16?performanceProfile(style,notes.take,notes.intensity):notes.takeVersion>=14?takeProfile(style,notes.take,notes.takeVersion):catalogProfiles[style];
+  const palette=notes.takeVersion>=17?ensemble17(style,notes.take,notes.intensity):notes.takeVersion>=16?performanceProfile(style,notes.take,notes.intensity):notes.takeVersion>=14?takeProfile(style,notes.take,notes.takeVersion):catalogProfiles[style];
   const colors=palette?[palette.pad,...palette.colors,palette.perc]:
     {synthwave:['air','answer','arp'],vaporwave:['bells','shaker','air'],house:['clav','organ','tamb'],liquid:['keys','shaker','air']}[style];
   const resting=colors[cycleHash(seed,8300+stage)%colors.length];

@@ -19,8 +19,8 @@ async function exportGroove(){
   const button=$('export'),format=$('exportFormat').value;
   const groove=held||{seed,section,song},style=styleId,seconds=60/bpm();
   const phrase=notesFor(groove.seed,groove.section,groove.song,groove.key??$('key').value);
-  const events=phrase.filter(n=>mix[n.track]).map(n=>applyInstrumentSound(n,soundOverrides));
-  if(!events.length){notify('Enable an instrument before exporting.');return}
+  const events=phrase.filter(n=>mix[n.track]&&audio.trackLevels[n.track]!==0).map(n=>applyInstrumentSound(n,soundOverrides));
+  if(!events.length||!audio.volume){notify('Raise the volume and enable an instrument to export.');return}
   const vaporMix=style==='vaporwave'&&arrangementVersion>=4;
   const sound=patch(),settings=[...knobs],rate=44100,studio=studioEnabled,kit=currentKit();
   const reverb={enabled:audio.reverbEnabled,amount:audio.reverbAmount};
@@ -31,6 +31,7 @@ async function exportGroove(){
   try{
     const context=new OfflineAudioContext(2,Math.ceil(duration()*rate),rate);
     renderer=new AudioEngine(context);
+    renderer.trackLevels={...audio.trackLevels};
     renderer.setReverb(reverb.enabled,reverb.amount);
     renderer.fmEnabled=fmEnabled;renderer.volume=audio.volume;renderer.soundDesignEnabled=soundDesignEnabled;
     await renderer.prepare(sound,events.filter(n=>n.track==='chords'));

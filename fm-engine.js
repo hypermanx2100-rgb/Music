@@ -1,6 +1,9 @@
 // Original Phaseform patches. Operator envelopes, velocity scaling and ratios
 // are interpreted by the actual MSFA core, not approximated with Web Audio FM pairs.
 const fmPresets={
+ mist:{algorithm:4,levels:[47,94,42,77,32,71],ratios:[1,1,3,2,5,1],decay:48,sustain:95,release:57,attack:68,cutoff:3100,gain:1.02},
+ tape:{algorithm:4,levels:[67,96,61,82,43,74],ratios:[1,1,2,2,5,1],decay:38,sustain:92,release:44,attack:88,cutoff:3450,gain:.85},
+ chime:{algorithm:4,levels:[70,94,68,80,48,72],ratios:[4,1,6,2,9,4],decay:55,sustain:79,release:46,attack:99,cutoff:5300,gain:.91},
  tines:{algorithm:4,levels:[72,95,63,87,57,81],ratios:[1,1,3,2,7,1],decay:44,sustain:90,release:53,attack:96,cutoff:6500,gain:.75},
  glass:{algorithm:4,levels:[77,92,69,84,64,80],ratios:[3,1,7,2,11,3],decay:39,sustain:87,release:48,attack:98,cutoff:8500,gain:.85},
  reed:{algorithm:0,levels:[53,62,73,94,52,81],ratios:[1,1,1,1,2,1],decay:62,sustain:96,release:63,attack:79,cutoff:4500,gain:1.3},
@@ -20,11 +23,16 @@ function fmPatch(name,shape={}){
  return bytes;
 }
 const fmTracks=['chords','lead','bass','keys','bells','mallet','answer','organ','air','clav'];
-function fmVoice(patch,n,style){
+function fmVoice(patch,n,style,expressive=false){
  if(!fmTracks.includes(n.track))return null;
  // An explicitly selected acoustic patch remains acoustic.
  if(n.track==='chords'&&patch.program!==undefined)return null;
  const voice=n.voice||(patch===patches[styles[style]?.patch]?n.chordVoice:null);
+ if(expressive){
+  if(voice==='flute')return 'mist';
+  if(voice==='dustyKeys'||(style==='vaporwave'&&n.track==='chords'&&patch===patches[1]&&!voice))return 'tape';
+  if(n.track==='mallet')return 'chime';
+ }
  const map={tines:'tines',garageKeys:'tines',dustyKeys:'tines',cassette:'tines',glass:'glass',bell:'glass',reed:'reed',flute:'reed',round:'bass',fretless:'bass',organStab:'organ'};
  if(voice)return map[voice]||null;
  if(n.track==='chords')return patch===patches[1]?'tines':null;
@@ -53,7 +61,7 @@ class FMEngine{
   this.node.onprocessorerror=()=>{this.failed=true;this.readyReject(Error('FM processor stopped'));owner.fmStatus='unavailable';document.dispatchEvent(new Event('fmstatus'))};
  }
  play(patch,n,start,hold,knobs){
-  const name=fmVoice(patch,n,this.owner.characterStyle);if(!name||this.failed)return false;
+  const name=fmVoice(patch,n,this.owner.characterStyle,this.owner.expressive);if(!name||this.failed)return false;
   const slot=fmTracks.indexOf(n.track),p=fmPresets[name],c=this.context;
   let route=this.routes.get(slot);
   const dest=this.owner.input(n.track);

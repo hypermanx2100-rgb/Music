@@ -34,7 +34,7 @@ function makeTake(style,seed,previous=-1,version=13,options={}){
  return {index,seed,key:keys[cycleHash(seed,9102)%keys.length],bpm:lo+cycleHash(seed,9103)%(hi-lo+1)};
 }
 function takeMix(style,index,version=13,energy=1){
- const parts=version>=16?performanceProfile(style,index,energy).parts:takeProfile(style,index,version).parts;
+ const parts=version>=17?ensemble17(style,index,energy).parts:version>=16?performanceProfile(style,index,energy).parts:takeProfile(style,index,version).parts;
  return Object.fromEntries(parts.map(t=>[t,true]));
 }
 function takePerformance(notes,{style,key,seed,bars,section,index,version=13,song}){

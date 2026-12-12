@@ -146,6 +146,7 @@ function chordName(key,degree,style,harmony=catalogProfiles[style]?.harmony){
   return name+seventh+(interval(1)===1?'7(♭9)':'9');
 }
 function arrange(key,bars,seed,styleId,section='Hook',version=2,song=null,options={}){
+  if(version>=17&&styleId!=='classic')return orchestrateSong({style:styleId,key,bars,seed,section,song,...options});
   if(version>=16&&styleId!=='classic')return composePerformance({style:styleId,key,bars,seed,section,song,take:options.take??0,...options});
   if(version>=15&&styleId!=='classic'){
     const source=arrange(key,bars,seed,styleId,section,14,song,options);
@@ -412,6 +413,7 @@ function cycleHash(seed,salt){
   return (x^(x>>>16))>>>0;
 }
 function cycleForm(seed,version=5,style='synthwave',energy=1){
+  if(version>=17)return songForm(style,seed,energy);
   if(version>=16)return performanceForm(style,seed,energy);
   if(version>=15)return structuredForm(style,seed);
   const pick=cycleHash(seed,19);

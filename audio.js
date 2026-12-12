@@ -3,6 +3,9 @@ const patches = [
   {name:'Velvet Tines', category:'Electric piano', engine:'Six-operator FM', color:'#edab99', knobs:[55,21,32,35]},
   {name:'Studio Grand', category:'Acoustic piano', engine:'FluidSynth', program:0, color:'#87c7ca', knobs:[76,8,29,38]},
   {name:'Chamber Strings', category:'String ensemble', engine:'FluidSynth', program:48, color:'#c998dd', knobs:[62,28,52,57]},
+  {name:'Prism Brass', category:'Stereo poly synth',engine:'Wavetable',wave:'prism',color:'#65e3bb',knobs:[62,38,39,46]},
+  {name:'Halo Strings',category:'Slow string pad',engine:'Wavetable',wave:'haze',color:'#a2b1ff',knobs:[56,41,40,61]},
+  {name:'Dusk Pluck',category:'Pulse keys',engine:'Wavetable',wave:'dusk',color:'#ffb479',knobs:[52,24,35,40]},
 ];
 const keyList = {'D minor':[2,false],'C major':[0,true],'A minor':[9,false],'F major':[5,true],'E minor':[4,false],'G major':[7,true]};
 function makeScore(key, bars, seed, harmonicPlan) {
@@ -34,7 +37,7 @@ function makeScore(key, bars, seed, harmonicPlan) {
   return notes.sort((a,b)=>a.beat-b.beat);
 }
 class AudioEngine {
-  constructor(context=null) {this.context=context; this.buses=new Map(); this.muted=new Set(); this.samples=new Map(); this.voices=new Set(); this.volume=.7;this.reverbEnabled=true;this.reverbAmount=50}
+  constructor(context=null) {this.context=context; this.buses=new Map();this.trackLevels={}; this.muted=new Set(); this.samples=new Map(); this.voices=new Set(); this.volume=.7;this.reverbEnabled=true;this.reverbAmount=50}
   async ready(){
     if(!this.ctx){
       const c=this.ctx=this.context || new AudioContext();
@@ -148,6 +151,7 @@ class AudioEngine {
   bus(track){
     if(!this.buses.has(track)){
       const gain=this.ctx.createGain();
+      gain.gain.value=this.trackLevels[track]??1;
       gain.connect(this.dry);
       if(['chords','lead','bells','arp','keys','answer','air','swell','organ','mallet','accent','guitar','harp'].includes(track))gain.connect(this.convolver);
       this.buses.set(track,gain);
@@ -164,6 +168,7 @@ class AudioEngine {
     }
   }
   beginPhrase(score,patch,origin,beat){
+    this.expressive=score.takeVersion>=17;
     this.characterStyle=score.character;this.phraseBeat=beat;
     if(toneSpaces[score.character])this.toneStage??=new ToneStage(this,score.character,beat);
     this.toneStage?.tempo(beat,origin);
@@ -174,17 +179,22 @@ class AudioEngine {
     if(score.groove.hall&&!this.hall)this.connectVaporHall();
     this.groove.phrase(score.groove,origin,beat);
   }
+  setTrackLevel(track,value){
+    if(!Number.isFinite(value))return;
+    this.trackLevels[track]=Math.max(0,Math.min(1.25,value));
+    if(this.ctx&&!this.muted.has(track))this.fade(track,true);
+  }
   fade(track,enabled,immediate=false){
     if(enabled)this.muted.delete(track);else this.muted.add(track);
     if(!this.ctx)return;
     const gain=this.bus(track).gain,now=this.ctx.currentTime;
-    if(track==='drums'&&!enabled&&this.stage?.duck){
+    if(track==='drums'&&(!enabled||this.trackLevels.drums===0)&&this.stage?.duck){
       this.stage.duck.gain.cancelScheduledValues(now);
       this.stage.duck.gain.setTargetAtTime(1,now,.025);
     }
     gain.cancelScheduledValues(now);
-    if(immediate)gain.setValueAtTime(enabled?1:0,now);
-    else gain.setTargetAtTime(enabled?1:0,now,.075);
+    if(immediate)gain.setValueAtTime(enabled?(this.trackLevels[track]??1):0,now);
+    else gain.setTargetAtTime(enabled?(this.trackLevels[track]??1):0,now,.075);
   }
   noiseSource(){
     const c=this.ctx;
@@ -620,6 +630,16 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.012)}
   }
   event(patch,n,start,hold,knobs){
+    const chord=n.track==='chords';
+    if((chord&&patch.wave)||this.expressive||wavePairs[n.voice]){
+      const useDefault=!chord||patch===patches[styles[this.characterStyle]?.patch];
+      const wave=chord&&patch.wave||n.voice&&wavePairs[n.voice]&&n.voice||this.expressive&&useDefault&&signatureVoice(this.characterStyle,n);
+      if(wave){
+        if(chord)this.wet.gain.setTargetAtTime(knobs[2]*.0085,this.ctx.currentTime,.03);
+        return playWavePair(this,wave,n,start,hold,knobs);
+      }
+      if(['nylon','harp','upright'].includes(n.voice))return playString(this,n,start,hold);
+    }
     if(this.fmEnabled&&this.fm?.play(patch,n,start,hold,knobs))return;
     if(this.stage&&n.track==='drums'&&this.stage.drum(n,start))return;
     if(n.voice)return this.catalogNote(n,start,hold);
