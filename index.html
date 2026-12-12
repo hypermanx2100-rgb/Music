@@ -62,6 +62,7 @@
  <section class="styleRack" aria-label="Musical style">
   <div class="styleHeading"><h2>Music style</h2><div id="styleGroups" role="group" aria-label="Style family"></div></div>
   <div id="styles" role="group" aria-label="Music style"></div>
+  <div id="variantPanel"><h3>Variation</h3><div id="variantChoices" role="group" aria-label="Style variation"></div><a id="compareMixes" href="/listen/waves" target="_blank" rel="noopener" hidden>Compare mixes ↗</a></div>
   <div id="intensityPanel"><h3>Intensity</h3><div id="intensityChoices" role="group" aria-label="Performance intensity"></div><p id="intensityDescription" role="status"></p></div>
  </section>
  <section class="card mixer">
@@ -71,6 +72,7 @@
    <button id="addInstrument" class="secondary"><i data-icon="plus"></i>Add<span> instrument</span></button>
   </div></div>
   <div id="pads" aria-label="Instrument mixer"></div>
+  <p id="restStatus" role="status" hidden></p>
   <div class="effects">
    <div class="toneStudy reverbControls" role="group" aria-label="Reverb controls">
     <label for="reverbEnabled"><input id="reverbEnabled" type="checkbox" checked>Reverb <output id="reverbValue" for="reverbAmount">50%</output></label>
@@ -91,7 +93,11 @@
    <div id="knobs"></div>
    <button class="secondary" id="audition"><i data-icon="volume"></i>Audition</button>
   </section>
-<section class="card composer"><div class="cardtitle"><h2>Composition</h2></div><div class="fields"><label>Musical key<select id="key"></select></label><label>Tempo <span class="tempo"><input type="number" min="45" max="180" value="104" id="bpm" aria-label="Tempo in beats per minute"><span>BPM</span></span></label><label>Length<select id="length"><option value="4">4 bars</option><option value="8" selected>8 bars</option><option value="16">16 bars</option></select></label></div><label class="tempoFollow"><input id="drift" type="checkbox" checked> Follow the tempo of each section</label><label class="tempoFollow"><input id="modulate" type="checkbox" checked> Explore related keys</label><label class="tempoFollow"><input id="evolveEffects" type="checkbox" checked> Let tone and space evolve</label><p id="journeyStatus" class="journeyStatus" role="status"></p><button class="primary" id="generate"><i data-icon="spark"></i><span id="generateLabel">Generate music</span></button></section></div>
+<section class="card composer"><div class="cardtitle"><h2>Composition</h2></div><div class="fields"><label>Musical key<select id="key"></select></label><label>Tempo <span class="tempo"><input type="number" min="45" max="180" value="104" id="bpm" aria-label="Tempo in beats per minute"><span>BPM</span></span></label><label>Length<select id="length"><option value="4">4 bars</option><option value="8" selected>8 bars</option><option value="16">16 bars</option></select></label></div><div class="songMotion" id="songMotion">
+ <label><input id="evolve" type="checkbox" checked><span><b>Evolve</b><small>Vary the groove and the settings below.</small></span></label>
+ <label><input id="breathe" type="checkbox" checked><span><b>Breathe</b><small>Let one player sit out a phrase.</small></span></label>
+</div>
+<label class="tempoFollow"><input id="drift" type="checkbox" checked> Follow the tempo of each section</label><label class="tempoFollow"><input id="modulate" type="checkbox" checked> Explore related keys</label><label class="tempoFollow"><input id="evolveEffects" type="checkbox" checked> Let tone and space evolve</label><p id="journeyStatus" class="journeyStatus" role="status"></p><button class="primary" id="generate"><i data-icon="spark"></i><span id="generateLabel">Generate music</span></button></section></div>
 
  <section class="card seq">
   <div class="cardtitle"><h2>Sequence</h2><span class="seqname" id="seqname"></span></div>
@@ -116,6 +122,7 @@
 <script src="takes.js"></script>
 <script src="performance.js"></script>
 <script src="wave-studio.js"></script>
+<script src="studio-parts.js"></script>
 <script src="orchestration.js"></script>
 <script src="musical-form.js"></script>
 <script src="arrangement.js"></script>

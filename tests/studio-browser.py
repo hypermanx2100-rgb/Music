@@ -40,7 +40,7 @@ try:
         p.select_option('#length','4')
         p.click('#play')
         p.wait_for_function("playing&&audio.fmStatus==='ready'&&musicVisualizer.level>0")
-        for name in ['Spectrum','Waveform','Ribbons','Orbit','Waterfall','Horizon']:
+        for name in ['Spectrum','Waveform','Ribbons','Orbit','Waterfall','Skyline','Bloom','Prism','Horizon']:
             p.click('#viewPicker')
             p.locator('#visualModes button').get_by_text(name,exact=True).click()
             p.wait_for_timeout(150)
@@ -98,7 +98,7 @@ try:
             }"""))
         assert powers[0]>0 and powers[1]>powers[0]*6,powers
         assert not errors,errors
-        print('Passed player widths, 20 style cards, six active visualizers, fullscreen, mute, per-track levels, mini controls, recall and decoded WAV level changes.', powers,flush=True)
+        print('Passed player widths, 20 style cards, nine active visualizers, fullscreen, mute, per-track levels, mini controls, recall and decoded WAV level changes.', powers,flush=True)
         browser.close()
 finally:
     server.shutdown()

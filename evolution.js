@@ -50,7 +50,7 @@ function productionProfile(style,seed,section,stage=0){
       (['vaporwave','ambient','chillwave','trance'].includes(style)?.18:.09)
   };
 }
-function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voiceSeed=seed}){
+function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voiceSeed=seed,version=17}){
   const stage=song?.stage||0;
   const production=productionProfile(style,effects?seed:voiceSeed,effects?section:'Hook',effects?stage:0);
   if(notes.take!==undefined){
@@ -66,7 +66,7 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
     const n={...original};
     // Keep the hook and rhythm section recognizable. A supporting player can
     // sit out a bar on a return, independently of the user's instrument fader.
-    if(stage>0&&section!=='Build'&&n.track===resting&&Math.floor(n.beat/4)%4===restBar)continue;
+    if(version<19&&stage>0&&section!=='Build'&&n.track===resting&&Math.floor(n.beat/4)%4===restBar)continue;
     if(!['drums','tamb','shaker','rim','ride','conga','swell','surface'].includes(n.track)){
       const tick=Math.round(n.beat*96)+n.pitch*131;
       const touch=cycleHash(seed,8400+tick)/4294967296;
@@ -82,4 +82,29 @@ function evolvingPerformance(notes,{style,key,seed,section,song,effects=true,voi
   if(notes.takeVersion!==undefined)result.takeVersion=notes.takeVersion;
   result.key=key;
   return result;
+}
+
+// Motion belongs to the incoming phrase. Capture it once so a held groove,
+// exports and a saved replay have the same instrumentation and articulation.
+function phraseMotion(next,{evolve,breathe,previous,mix,levels={},overrides={},parts}){
+ const {song,section,seed}=next;
+ const stage=song.stage,cycle=song.cycle||0;
+ const roll=salt=>cycleHash(seed,19000+37*stage+cycle*71+salt);
+ const quiet=section==='Rest'||section==='Breakdown';
+ const target=quiet?0:section==='Build'?.42:section==='Verse'?-.46:(roll(1)%17-8)/12;
+ song.density=evolve?clamp((previous?.density||0)*.35+target,-.82,.82):0;
+ song.resting=null;
+ if(!breathe||!stage||quiet||previous?.resting||section==='Build'||roll(2)%100>=62)return;
+ // An instrument the listener has added or adjusted is never volunteered.
+ const active=parts.filter(t=>mix[t]&&(levels[t]??1)>0&&!['surface','swell'].includes(t));
+ if(active.length<4)return;
+ const candidates=active.filter(t=>!['air','choir','strings','chords','drums'].includes(t)&&
+   !overrides[t]&&(levels[t]??1)===1);
+ if(candidates.length)song.resting=candidates[roll(3)%candidates.length];
+}
+function applyPhraseRest(score,song){
+ const part=song?.resting;
+ if(!part||!score.some(n=>n.track===part))return;
+ for(let i=score.length-1;i>=0;i--)if(score[i].track===part)score.splice(i,1);
+ score.resting=part;
 }

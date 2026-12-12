@@ -11,6 +11,7 @@ const vaporTakes=[
   parts:['chords','bass','lead','organ','drums','shaker','surface'],comp:[[.5,.65],[1.75,.7],[3,.65]],line:[.25,1.75,3],gate:.55,space:.85}
 ];
 function takesFor(style,version=13){
+ if(version>=19&&style==='chiptune')return [...genreTakes.chiptune,chipFinale];
  if(version>=14&&genreTakes[style])return genreTakes[style];
  if(style==='vaporwave')return vaporTakes;
  const original=grooves[style].parts.filter(t=>style!=='synthwave'||t!=='answer'),p=catalogProfiles[style];
@@ -25,7 +26,15 @@ function takesFor(style,version=13){
 }
 function takeProfile(style,index,version=13){return takesFor(style,version)[index]||takesFor(style,version)[0]}
 function makeTake(style,seed,previous=-1,version=13,options={}){
- if(version>=16)return performanceTake(style,seed,previous,options);
+ if(version>=16){
+  const take=performanceTake(style,seed,previous,options);
+  if(version>=19&&style==='chiptune'){
+   const choices=takesFor(style,version).map((_,i)=>i).filter(i=>i!==previous);
+   take.index=choices[cycleHash(seed,16101)%choices.length];
+   take.key=chipKey(take.key,take.index);
+  }
+  return take;
+ }
  const choices=takesFor(style,version).map((_,i)=>i).filter(i=>i!==previous);
  const index=choices[cycleHash(seed,9101)%choices.length],profile=takeProfile(style,index,version);
  const major=keyList[genreCharacter[style].key][1];
@@ -34,7 +43,7 @@ function makeTake(style,seed,previous=-1,version=13,options={}){
  return {index,seed,key:keys[cycleHash(seed,9102)%keys.length],bpm:lo+cycleHash(seed,9103)%(hi-lo+1)};
 }
 function takeMix(style,index,version=13,energy=1){
- const parts=version>=17?ensemble17(style,index,energy).parts:version>=16?performanceProfile(style,index,energy).parts:takeProfile(style,index,version).parts;
+ const parts=version>=19?ensemble19(style,index,energy).parts:version>=17?ensemble17(style,index,energy).parts:version>=16?performanceProfile(style,index,energy).parts:takeProfile(style,index,version).parts;
  return Object.fromEntries(parts.map(t=>[t,true]));
 }
 function takePerformance(notes,{style,key,seed,bars,section,index,version=13,song}){

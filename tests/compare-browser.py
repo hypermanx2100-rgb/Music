@@ -11,9 +11,9 @@ with sync_playwright() as p:
   b=p.webkit.launch() if name=='webkit' else p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
   page=b.new_page(service_workers='block',**(p.devices['iPhone 13'] if name=='webkit' else dict(viewport={'width':1000,'height':850})))
   page.set_default_timeout(10000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto(url+'/listen/waves.html');page.wait_for_function('document.querySelectorAll(".play:enabled").length===2')
+  page.goto(url+'/listen/waves.html');page.wait_for_function('document.querySelectorAll(".play:enabled").length===6')
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-  for i,id in enumerate(['vaporwave','synthwave']):
+  for i,id in enumerate(['chiptune','cafe','acidHouse','garage','vaporwave','synthwave']):
    card=page.locator('article').nth(i)
    card.locator('.play').click();page.wait_for_timeout(1100)
    t=card.evaluate("e=>[e.querySelector('audio').currentTime,e.querySelector('audio').paused,Number(e.querySelector('input').max)]")
@@ -26,10 +26,11 @@ with sync_playwright() as p:
    assert card.evaluate("e=>e.querySelector('audio').currentTime")>t[2]
    card.locator('.play').click()
    link=card.locator('a.open').get_attribute('href')
-   for version,s in [(17,orig),(18,link)]:
+   for version,s in [(18 if i<4 else 17,orig),(19,link)]:
     tab=b.new_page(service_workers='block')
-    tab.goto(url+s);assert tab.evaluate('[styleId,arrangementVersion,score.takeVersion,seed,energyIndex]')==[id,version,version,4581,[1,2][i]]
-    assert tab.locator('#trackName').inner_text()==['Cassette Dusk','Neon Highway'][i]
+    tab.goto(url+s);assert tab.evaluate('[styleId,arrangementVersion,score.takeVersion,seed,energyIndex]')==[id,version,(19 if i<4 else 18) if version==19 else 17,4581,[2,1,2,2,1,2][i]]
+    assert tab.locator('.styleChoice[aria-pressed=true]').is_visible()
+    assert tab.locator('#trackName').inner_text().lower()==['pixel sprint','after-hours quartet','silver coil','two-step glass','cassette dusk','neon highway'][i]
     tab.close()
   assert not errors,errors;print('Passed',name,flush=True);b.close()
 server.shutdown()

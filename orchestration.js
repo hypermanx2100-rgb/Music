@@ -50,7 +50,7 @@ function ensemble17(style,take,energy){
  return p;
 }
 function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effects=true,voiceSeed=seed,version=17}){
- const e=intensityIndex(energy),p=ensemble17(style,take,e),chart=scoresByStyle[style],r=p.rules;
+ const e=intensityIndex(energy),modern=version>=19,p=modern?ensemble19(style,take,e):ensemble17(style,take,e),chart=scoresByStyle[style],r=p.rules;
  const stage=song?.stage||0,quiet=section==='Rest'||section==='Breakdown',bridge=section==='Bridge';
  const verse=section==='Verse',build=section==='Build',kind=r.rhythm,total=bars*4;
  const atmospheric=['vapor','ambient','hazy'].includes(kind),sparse=['techno','acid','dub'].includes(kind);
@@ -62,7 +62,7 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
  const near=(pitch,center)=>pitch+12*Math.round((center-pitch)/12);
  const span=quiet?Math.max(2,r.span[e]):Math.min(r.span[e],bars/2);
  const session=version>=18&&waveSessions[style]?.[take];
- const cycles=session?session.cycles:chart.cycles;
+ const cycles=modern&&kind==='chip'&&take===3?['0564','0354','5024','0304']:session?session.cycles:chart.cycles;
  const cycle=pick(cycles,1),turnaround=pick(cycles.filter(v=>v!==cycle),2);
  const plan=Array.from({length:bars},(_,i)=>{
   const group=Math.floor(i/span),slot=group%4;
@@ -107,8 +107,12 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
  for(let bar=0;bar<bars;bar++){
   const base=bar*4,phase=bar%4,ending=phase===3||bar===bars-1,response=bar%2===1;
   const progress=bar/(bars-1),degree=plan[bar],chord=chords[bar];
-  const level=clamp(performanceEnergy(style,e,section,bar,bars,seed,stage)-(verse?.85:0),0,3),intensity=Math.round(level);
+  const level=clamp(performanceEnergy(style,e,section,bar,bars,seed,stage)-(verse?.85:0)+(modern&&!quiet?song?.density||0:0),0,3),intensity=Math.round(level);
   barEnergy.push(level);
+  if(modern&&kind==='chip'){
+   writeChipBar({add,bar,degree,plan,near,tone,pick,take,stage,quiet,verse,bridge,build,intensity,ending});
+   continue;
+  }
   const change=!bar||plan[bar-1]!==degree;
   let count=1;while(plan[bar+count]===degree)count++;
   const touch=(i,spread=.06)=>1+(random(80+bar*23+i)-.5)*spread*2;
@@ -132,6 +136,7 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
   else if(kind==='jazz'&&response)comp=[[2,3,.75],[7,2.5,.58],[12,3,.82]];
   else if((kind==='house'||kind==='deep')&&response&&intensity>0)comp=[[2,2.2,.8],[7,1.6,.61],[10,2.6,.88],...(ending?[]:[[14,1.5,.59]])];
   else if(intensity===0&&comp.length>1)comp=[[comp[0][0],Math.min(9,comp[0][1]*1.8),.76]];
+  if(modern&&!session&&!held)comp=answerComp(kind,comp,bar,take,intensity);
   for(const [j,[step,length,vel]] of comp.entries()){
    const strum=atmospheric||kind==='jazz'||kind==='lofi'?.021:.006;
    const delayed=swung(step);
@@ -152,6 +157,12 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
    let kicks=downbeat;
    if(intensity===0&&!four&&kicks.length>2)kicks=[kicks[0],kicks.find(k=>k>=8)??10];
    if(!four&&response&&intensity>0)kicks=sorted([0,...kick.map(t=>4*t).filter(s=>s>0)]);
+   if(modern&&intensity>0){
+    if(kind==='garage')kicks=response?[0,5,10]:[0,7,10];
+    if(kind==='jungle'&&response)kicks=ending?[0,3,6,10,13]:[0,7,10];
+    if(kind==='breaks'&&response)kicks=[0,3,8,10];
+    if(kind==='trip'&&response)kicks=[0,6,11];
+   }
    if(!four&&ending&&intensity>1)kicks=sorted([...kicks.filter(s=>s<13),pick([13,14,15],22+bar)]);
    if(build&&bar===bars-1)kicks=kicks.filter(s=>s<12);
    const snare=intensity===0&&rhythm.quietSnare?rhythm.quietSnare.map(v=>v*4):
@@ -159,7 +170,7 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
    const drum=(step,hit,volume,late=0)=>at('drums',step,{kick:36,snare:38,hat:42}[hit],hit==='hat'?.085:.21,volume,{hit,kit:p.kit},late);
    const lag=['vapor','lofi','trip','jazz'].includes(kind)?.028:0;
    for(const step of kicks)drum(step,'kick',step===0?.82:step%4?.56:.73);
-   const ghosts=broken&&intensity>0?pick([[7,11],[3,15],[6,10,14]],35+phase):[];
+   const ghosts=modern&&kind==='jungle'&&intensity>0?(ending?[2,7,9,11,14,15]:[3,7,11]):broken&&intensity>0?pick([[7,11],[3,15],[6,10,14]],35+phase):[];
    const fill=ending&&(build||intensity>=2&&random(40+bar+stage)>.4)&&!atmospheric&&!sparse;
    for(const step of sorted([...snare,...ghosts,...(fill?[13,14,15]:[])])){
     const backbeat=snare.includes(step)&&step%4===0;
@@ -183,6 +194,15 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
    else if(intensity>=2)line=sorted([...line,...(kind==='retro'||kind==='industrial'?[0,2,6,8,10,14]:[0,6,10])]);
    else if(line.length>5)line=line.filter((s,i)=>i%2===0||s===14);
    if(ending&&intensity>=1&&!atmospheric&&kind!=='jazz')line=sorted([...line.filter(s=>s<14),14]);
+   if(modern&&intensity>0){
+    if(kind==='jazz'&&take!==2)line=[0,4,8,12];
+    if(kind==='trance'&&intensity>=2)line=intensity===3?[1,2,3,5,6,7,9,10,11,13,14,15]:[2,5,6,10,13,14];
+    if(kind==='garage'&&response)line=[0,3,7,10,14];
+    if(kind==='dub')line=response?[0,10]:[0,6,12];
+    if(kind==='liquid')line=response?[0,10]:[0,6,12];
+    if(kind==='jungle'&&response)line=[0,6,11];
+    if(kind==='future'&&response)line=[0,6,10];
+   }
    if(build&&progress<.4)line=[0];
    for(const [i,step] of line.entries()){
     const next=plan[bar+1]??plan[0],bassPitch=near(tone(degree),kind==='jazz'?41:37);
@@ -254,23 +274,28 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
    }
   }
  }
+ if(modern&&!session&&kind!=='chip')shapeEnsemble(notes,kind,total);
  if(session)arrangeWaves(notes,{style,take,plan,seed,section,stage,e,p,barEnergy,tone,near,add,pick,random});
  notes.sort((a,b)=>a.beat-b.beat);
  if(style==='vaporwave')notes.groove={style,seed,windows:[],hall:true};
- notes.take=take;notes.takeVersion=session?18:17;notes.intensity=e;
- const result=evolvingPerformance(notes,{style,key,seed,section,song,effects,voiceSeed});
+ notes.take=take;notes.takeVersion=session?18:modern?19:17;notes.intensity=e;
+ const result=evolvingPerformance(notes,{style,key,seed,section,song,effects,voiceSeed,version});
+ if(modern&&kind==='chip')result.production.room*=.24;
  for(const n of result){
   const activity=barEnergy[Math.floor(n.beat/4)];
   // Leave the attack transient audible without letting repeated hats and
   // jingles mask the upper harmonics of sustained notes.
+  if(modern&&song?.density&&n.track==='arp')n.velocity*=1+.16*song.density;
   if(n.hit==='hat')n.velocity*=.82;
   if(n.track==='tamb')n.velocity*=.70;
+
   if(n.track==='choir'&&style==='vaporwave')n.velocity*=.79;
   if(n.track==='bass'&&style==='vaporwave')n.velocity*=1.12;
   if(n.expression){n.expression.tone*=.83+activity*.115;n.expression.attack*=1.12-activity*.085}
   if(quiet)n.velocity*=.91-.25*(n.beat/total);
   if(build)n.velocity*=.70+.33*(n.beat/total);
  }
+ if(modern)applyPhraseRest(result,song);
  result.harmonicPlan=plan;result.harmonyFamily=style==='vaporwave'?'ninth':p.harmony;
  result.performance={energy:e,name:intensityNames[e],barEnergy,answer:p.responding[0],span,focus:r.focus};
  result.form={description:quiet?'Sustained harmony':verse?'Rhythm variation':bridge?'Melodic inversion':build?'Building to the hook':'Call and response'};

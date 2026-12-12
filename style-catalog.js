@@ -241,6 +241,6 @@ function validSounds(saved){
 function applyInstrumentSound(note,overrides){
   const id=overrides[note.track];
   if(!id)return note;
-  if(note.track==='drums')return {...note,kit:id,tone:undefined};
-  return {...note,waveVoice:undefined,voice:id,slide:id==='acid'&&note.slide};
+  if(note.track==='drums')return {...note,chip:undefined,kit:id,tone:undefined};
+  return {...note,chip:undefined,waveVoice:undefined,voice:id,slideFrom:undefined,slide:id==='acid'&&note.slide};
 }

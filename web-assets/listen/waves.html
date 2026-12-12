@@ -52,14 +52,19 @@ aside{margin-top:22px;font-size:14px;color:#aabbbf}
 </main>
 <script src="/listen/wave-covers.js"></script>
 <script>
-const styles={synthwave:1,vaporwave:1};
+const styles={synthwave:1,vaporwave:1,chiptune:1,cafe:1,acidHouse:1,garage:1};
 const takes=[
+ ['chiptune','Chiptune','Pixel Sprint','C major',144,'Follow the pulse melody over fast broken chords, triangle bass and short bursts of noise.'],
+ ['cafe','Café Jazz','After-Hours Quartet','F major',112,'Follow the walking bass and swung ride cymbal under the piano.'],
+ ['acidHouse','Acid House','Silver Coil','A minor',134,'Listen for the accented bass notes sliding into one another between the stabs.'],
+ ['garage','UK Garage','Two-Step Glass','F major',132,'Listen for the skipped kicks and the way the keys answer on the offbeats.'],
  ['vaporwave','Vaporwave','Cassette Dusk','F major',70,'Listen for the space between the piano chords, the bass slides and the answering flute.'],
  ['synthwave','Synthwave','Neon Highway','D minor',113,'Follow the octave lead over the pulsing bass, then listen for the gaps in the arpeggio.']
 ];
 const players=[];
 for(const [id,title,take,key,bpm,hint] of takes){
- const card=document.createElement('article'),url='/listen/'+id+'-studio18.mp3',span=32*60/bpm;
+ const card=document.createElement('article');card.id=id;
+ const url='/listen/'+id+'-studio'+(['vaporwave','synthwave'].includes(id)?18:19)+'.mp3',span=32*60/bpm;
  card.innerHTML='<div class="art"><div><h2>'+title+'</h2><small>'+take+' · '+bpm+' BPM · '+key+'</small></div></div>'+
   '<p>'+hint+'</p><div class="options" role="group" aria-label="'+title+' arrangement"><button aria-pressed="false">Previous mix</button><button aria-pressed="true">New mix</button></div>'+
   '<div class="transport"><button class="play" aria-label="Play '+title+'"></button><input aria-label="'+title+' position" type="range" step="0.01" min="0" value="0" max="'+span+'"><output>0:00</output></div>'+

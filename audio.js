@@ -176,7 +176,7 @@ class AudioEngine {
   }
   beginPhrase(score,patch,origin,beat){
     this.expressive=score.takeVersion>=17;
-    const mono=score.takeVersion===18?(score.character==='vaporwave'?.44:.28):0;
+    const mono=score.takeVersion>=19&&score.character==='chiptune'?.43:score.takeVersion===18?(score.character==='vaporwave'?.44:.28):0;
     this.wideTail.gain.setValueAtTime(1-mono,Math.max(this.ctx.currentTime,origin));
     this.centerTail.gain.setValueAtTime(mono,Math.max(this.ctx.currentTime,origin));
     this.characterStyle=score.character;this.phraseBeat=beat;
@@ -556,7 +556,7 @@ class AudioEngine {
     for(const [type,ratio,level,cents=0] of p.waves){
       const osc=c.createOscillator(),gain=c.createGain();osc.type=type;gain.gain.value=level;
       const detune=cents*(n.motionScale??1)*(expression?.motion??1);
-      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune-(n.slide?180:0),start);
+      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune+(n.slideFrom!==undefined?100*(n.slideFrom-n.pitch):n.slide?-180:0),start);
       if(n.slide)osc.detune.setTargetAtTime(detune,start,.030);
       if(motion)motion.connect(osc.detune);
       if(keys&&ratio>1){
@@ -613,7 +613,7 @@ class AudioEngine {
     for(const [type,ratio,level,cents=0] of p.waves){
       const osc=c.createOscillator(),gain=c.createGain();osc.type=type;gain.gain.value=level;
       const detune=cents*(n.motionScale??1)*(expression?.motion??1)*(design?.detune??1);
-      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune-(n.slide?180:0),start);
+      osc.frequency.value=hz*ratio;osc.detune.setValueAtTime(detune+(n.slideFrom!==undefined?100*(n.slideFrom-n.pitch):n.slide?-180:0),start);
       if(n.slide)osc.detune.setTargetAtTime(detune,start,.030);
       if(motion)motion.connect(osc.detune);
       if(keys&&ratio>1){
@@ -640,6 +640,7 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.012)}
   }
   event(patch,n,start,hold,knobs){
+    if(n.chip&&playChip(this,patch,n,start,hold,knobs))return;
     if(n.waveVoice&&playStudioWave(this,patch,n,start,hold,knobs))return;
     const chord=n.track==='chords';
     if((chord&&patch.wave)||this.expressive||wavePairs[n.voice]){

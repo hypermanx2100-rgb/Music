@@ -65,7 +65,7 @@ def render(program, note, velocity):
 
 class Studio(SimpleHTTPRequestHandler):
     def translate_path(self, path):
-        public = {"covers.js", "wave-studio.js", "voices.js", "orchestration.js", "performance.js", "fm-engine.js", "musical-form.js", "index.html", "playback.js", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "evolution.js", "genre-takes.js", "takes.js", "visualizer.js", "arrangement.js", "groove-voices.js", "tone-design.js", "app.js", "style.css", "export.js"}
+        public = {"covers.js", "wave-studio.js", "voices.js", "studio-parts.js", "orchestration.js", "performance.js", "fm-engine.js", "musical-form.js", "index.html", "playback.js", "audio.js", "style-catalog.js", "studio-mix.js", "genre-character.js", "evolution.js", "genre-takes.js", "takes.js", "visualizer.js", "arrangement.js", "groove-voices.js", "tone-design.js", "app.js", "style.css", "export.js"}
         route = urlparse(path).path
         name = "index.html" if route == "/" else route[1:]
         if name == "listen/wave-covers.js":
@@ -74,7 +74,7 @@ class Studio(SimpleHTTPRequestHandler):
             return str(ROOT / "web-assets/listen/waves.html")
         if name in {"vendor/msfa/" + f.name for f in (ROOT / "web-assets/vendor/msfa").iterdir()}:
             return str(ROOT / "web-assets" / name)
-        if name in {"dm-sans-latin.woff2", "listen/vaporwave-studio17.mp3", "listen/synthwave-studio17.mp3", "listen/synthwave-studio18.mp3", "listen/vaporwave-studio18.mp3", "studio-export-1.js", "listen/vaporwave-sound-comparison.mp3", "listen/vaporwave-held-chords.mp3", "listen/style-sampler.mp3", "listen/studio-mix-comparison.mp3", "listen/genre-character-sampler.mp3", "listen/endless-vaporwave.mp3", "listen/vaporwave-new-takes.mp3", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"}:
+        if name in {"dm-sans-latin.woff2", "listen/vaporwave-studio17.mp3", "listen/synthwave-studio17.mp3", "listen/synthwave-studio18.mp3", "listen/vaporwave-studio18.mp3", "listen/chiptune-studio19.mp3", "listen/garage-studio19.mp3", "listen/cafe-studio19.mp3", "listen/acidHouse-studio19.mp3", "studio-export-1.js", "listen/vaporwave-sound-comparison.mp3", "listen/vaporwave-held-chords.mp3", "listen/style-sampler.mp3", "listen/studio-mix-comparison.mp3", "listen/genre-character-sampler.mp3", "listen/endless-vaporwave.mp3", "listen/vaporwave-new-takes.mp3", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"}:
             return str(ROOT / "web-assets" / name)
         if name in {f"audio/kit-1-{kit}.flac" for kit in
                     ("soft","machine","chip","club","metal","deep","break","skip","half","brush")}:

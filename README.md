@@ -154,3 +154,12 @@ Saved arrangements through version 16 keep their previous score generators. Star
 The two genres have seven arrangements. Their new voices layer generated harmonic spectra, velocity-sensitive filters, gentle detuning and delayed vibrato. A band-limited gated room follows the drum fader. A mono component in the reverb tail gives sustained chords a stable center while retaining stereo movement. The dry signal and the 0–100% reverb control keep their previous routing and range. The other 18 styles still use the version 17 composer.
 
 Open [the previous studio sound](https://music.hypermanx.com/?mix=original) to generate version 17 takes. Saved sessions retain their own version. Run `npm test`, then `npm run build` and `python tests/performance-browser.py --wave-audit` to verify the score rules and 28 stereo renders. Run `python tests/compare-browser.py` and add `--webkit` to test playback, switching and the links on mobile WebKit.
+## Style variations and player motion (version 19)
+
+[Play Chiptune](https://music.hypermanx.com/?demo=chiptune&view=skyline) or [compare six pairs of studio mixes](https://music.hypermanx.com/listen/waves). See the [genre study and signal measurements](docs/sound-audit-19.md) for the design choices and limits of the comparison.
+
+The Variation row selects any of 62 arrangements across 20 styles. A selection made during playback lands at the next bar. New take generates another performance. Chiptune uses four monophonic parts by default, with two optional replies. Its sounds use band-limited pulse and triangle tables, FM and a seeded shift register for percussion. Earlier sessions keep their original score versions.
+
+In Endless mode the Composition panel has independent Evolve and Breathe switches. The former controls density and the three automation settings. The latter can give a player a phrase off while keeping its mix settings. Skyline, Bloom and Prism bring the visualizer count to nine.
+
+Run `npm test`, then `npm run build` before the Playwright checks in `tests/chip-browser.py`, `tests/compare-browser.py`, `tests/studio-browser.py` and `tests/performance-browser.py --audio-audit`. Use the optional `--webkit` flag to test with an iPhone-sized WebKit profile.

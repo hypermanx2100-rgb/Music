@@ -62,8 +62,8 @@ h1{font-size:clamp(40px,4.4vw,63px);line-height:1.065;letter-spacing:-.053em;fon
 #viewPicker i:first-child{color:var(--accent)}
 #viewPicker i:last-child svg{width:15px}
 #expand{width:37px}
-#visualModes{position:absolute;top:calc(100% + 6px);right:45px;border-radius:12px;background:#10191ff7;padding:5px;border:1px solid #ffffff28;box-shadow:0 12px 40px #0006;z-index:2;display:grid;grid-template-columns:repeat(2,1fr);gap:2px}
-#visualModes button{padding:0 10px;min-height:40px;border-radius:7px;font-size:13px}
+#visualModes{position:absolute;top:calc(100% + 6px);right:0;width:min(326px,calc(100vw - 60px));border-radius:12px;background:#10191ff7;padding:5px;border:1px solid #ffffff28;box-shadow:0 12px 40px #0006;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+#visualModes button{padding:0 3px;min-height:42px;border-radius:7px;font-size:clamp(12px,3.6vw,13px)}
 #visualModes button[aria-pressed=true],#hold[aria-pressed=true],#loop[aria-pressed=true],#miniHold[aria-pressed=true]{background:#62ffcc1a;color:var(--accent);border-color:#62ffcc4a}
 .transport{background:#141d20;min-height:88px;padding:14px 26px;gap:12px;border-top:1px solid #d0fcff13}
 .transport .secondary,.playMode{min-height:44px;background:#1b262a;border-color:#354145}
@@ -128,7 +128,23 @@ input[type=range]::-moz-range-thumb{border:0;width:13px;height:13px;border-radiu
 .styleChoice[aria-pressed=true] i{display:flex}
 .styleChoice[aria-pressed=true]:after{box-shadow:inset 0 0 0 2px var(--accent)}
 [data-queued=true]{outline:2px dashed var(--accent);outline-offset:-3px}
-#intensityPanel{margin-top:15px;gap:18px;min-height:44px}
+#intensityPanel,#variantPanel{margin-top:15px;gap:18px;min-height:44px}
+#variantPanel,#variantChoices{display:flex;align-items:center}
+#variantPanel h3,#intensityPanel h3{min-width:68px}
+#variantChoices{gap:4px;overflow:auto;scrollbar-width:none}
+.variantChoice{flex:none;min-height:38px;border-radius:9px;padding:0 13px;color:#bdcacc;font-size:13px;font-weight:550}
+.variantChoice:hover{background:#ffffff0a}
+.variantChoice[aria-pressed=true]{background:#64ebbf17;color:var(--accent);border-color:#65ffcc3d}
+#compareMixes{margin-left:auto;color:#a4d8d1;text-decoration:none;font-size:13px;white-space:nowrap;padding:9px 0}
+#compareMixes:hover{text-decoration:underline}
+#intensityPanel{margin-top:4px}
+@media(max-width:700px){
+ #variantPanel{position:relative;display:block;margin-top:17px}
+ #variantPanel h3{font-size:14px;margin-bottom:7px}
+ #variantChoices{margin-right:-16px;padding-right:16px}
+ #compareMixes{position:absolute;top:-10px;right:0}
+ .variantChoice{padding:0 10px}
+}
 #intensityChoices{gap:2px}
 .intensityChoice{gap:8px;font-size:13px;padding:0 13px}
 .intensityChoice i{align-items:end;gap:2px}
@@ -196,6 +212,18 @@ select,.tempo,.dialoginput{font-size:15px;display:block;width:100%;min-width:0;h
 .tempo{display:flex;align-items:center;gap:5px}
 .tempo span{font-size:12px;color:var(--muted)}
 #bpm{width:100%;min-width:0;border:0;background:transparent}
+.songMotion{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:8px}
+.songMotion label{cursor:pointer;display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid #ffffff20;border-radius:12px;background:#0d161b}
+.songMotion label:has(input:checked){border-color:#68eec350;background:#62ffcc09}
+.songMotion input{margin-top:1px;flex-shrink:0}
+.songMotion b,.songMotion small{display:block}
+.songMotion b{font-size:14px}
+.songMotion small,#restStatus{font-size:12px;line-height:1.45;font-weight:450;color:#aec2c8;margin-top:4px}
+.songMotion label:has(:disabled){opacity:.6;cursor:default}
+.pad.resting[aria-pressed=true] .led{background:transparent;border:1px solid var(--track);box-shadow:none}
+.pad.resting small,#restStatus{color:#ffcd8e}
+#restStatus{margin:12px 0 0;font-size:13px}
+@media(max-width:385px){.songMotion{grid-template-columns:1fr}.songMotion label{padding:10px}}
 .tempoFollow{font-size:14px;font-weight:470;min-height:37px}
 .tempoFollow:has(:disabled){opacity:.65}
 .journeyStatus{margin:12px 0 20px}
