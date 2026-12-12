@@ -1,6 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const c=vm.createContext({});
-for(const name of ['audio','style-catalog','genre-character','evolution','genre-takes','takes','performance','musical-form','orchestration','arrangement'])
+for(const name of ['audio','style-catalog','genre-character','evolution','genre-takes','takes','performance','musical-form','wave-studio','orchestration','arrangement'])
  vm.runInContext(fs.readFileSync(name+'.js','utf8'),c);
 const {styles,arrange,instruments,genreCharacter,ensemble17,takesFor,cycleForm,takeMix}=vm.runInContext('({styles,arrange,instruments,genreCharacter,ensemble17,takesFor,cycleForm,takeMix})',c);
 let total=0;
@@ -36,3 +36,41 @@ for(const style of Object.keys(styles)){
  assert(phrases.size>=18,style+' needs more melodic diversity '+phrases.size);
 }
 console.log('Verified '+total+' arrangements, all available parts, melodic variation, rests and drumless Ambient.');
+
+// New arrangements are confined to the wave styles. The previous version
+// remains the source of older saves and of the comparison links.
+let waveCount=0;
+for(const style of Object.keys(styles)){
+ const key=genreCharacter[style].key;
+ if(!['vaporwave','synthwave'].includes(style)){
+  const score=v=>arrange(key,8,4581,style,'Hook',v,{stage:0},{take:0,energy:1});
+  assert.deepEqual(score(17),score(18),style+' changed outside of the study');
+  continue;
+ }
+ for(const take of takesFor(style,18).keys())for(let energy=0;energy<4;energy++){
+  const p=ensemble17(style,take,energy);
+  for(const seed of [0,2,33,1234,4581,543219,0xffffffff]){
+   for(const [stage,section] of ['Hook','Verse','Bridge','Breakdown','Build','Rest','Hook'].entries()){
+    const bars=[4,8,16][stage%3],info=[style,take,energy,seed,section].join('/');
+    const score=v=>arrange(key,bars,seed,style,section,v,{stage},{take,energy});
+    const notes=score(18);
+    assert.equal(notes.takeVersion,18);
+    assert(notes.length&&notes.some(n=>n.track==='chords'),info+' lost chord bed');
+    if(!stage){
+     assert.deepEqual(notes,score(18));
+     assert(score(17).every(n=>!n.waveVoice&&!n.waveKit));
+     for(const track of [...p.parts,...p.optional])assert(notes.some(n=>n.track===track),info+' missing '+track);
+    }
+    if(section==='Rest'||section==='Breakdown')assert(notes.every(n=>!n.hit&&n.track!=='lead'&&n.track!=='bass'),info);
+    let previous=-1;
+    for(const n of notes){
+     assert(n.beat>=previous&&n.pitch>=24&&n.pitch<=96&&n.velocity>0&&n.velocity<=1&&n.duration>0&&n.beat+n.duration<=bars*4+.0001,info+JSON.stringify(n));
+     if(n.track==='arp')assert(!n.scoop&&!n.slide,info+' swept arp');
+     previous=n.beat;
+    }
+    waveCount++;
+   }
+  }
+ }
+}
+console.log('Verified '+waveCount+' new wave scores and unchanged music for 18 other styles.');

@@ -49,7 +49,7 @@ function ensemble17(style,take,energy){
  p.optional=[...new Set([...responding,'arp',...(!ambient?[p.perc]:[])])].filter(t=>!p.parts.includes(t));
  return p;
 }
-function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effects=true,voiceSeed=seed}){
+function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effects=true,voiceSeed=seed,version=17}){
  const e=intensityIndex(energy),p=ensemble17(style,take,e),chart=scoresByStyle[style],r=p.rules;
  const stage=song?.stage||0,quiet=section==='Rest'||section==='Breakdown',bridge=section==='Bridge';
  const verse=section==='Verse',build=section==='Build',kind=r.rhythm,total=bars*4;
@@ -61,7 +61,9 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
  const tone=d=>tonic+scale[(d%7+7)%7]+12*Math.floor(d/7);
  const near=(pitch,center)=>pitch+12*Math.round((center-pitch)/12);
  const span=quiet?Math.max(2,r.span[e]):Math.min(r.span[e],bars/2);
- const cycle=pick(chart.cycles,1),turnaround=pick(chart.cycles.filter(v=>v!==cycle),2);
+ const session=version>=18&&waveSessions[style]?.[take];
+ const cycles=session?session.cycles:chart.cycles;
+ const cycle=pick(cycles,1),turnaround=pick(cycles.filter(v=>v!==cycle),2);
  const plan=Array.from({length:bars},(_,i)=>{
   const group=Math.floor(i/span),slot=group%4;
   let degree=+(group>=4&&slot>=2?turnaround:cycle)[slot];
@@ -252,9 +254,10 @@ function orchestrateSong({style,key,seed,bars,section,song,take=0,energy=1,effec
    }
   }
  }
+ if(session)arrangeWaves(notes,{style,take,plan,seed,section,stage,e,p,barEnergy,tone,near,add,pick,random});
  notes.sort((a,b)=>a.beat-b.beat);
  if(style==='vaporwave')notes.groove={style,seed,windows:[],hall:true};
- notes.take=take;notes.takeVersion=17;notes.intensity=e;
+ notes.take=take;notes.takeVersion=session?18:17;notes.intensity=e;
  const result=evolvingPerformance(notes,{style,key,seed,section,song,effects,voiceSeed});
  for(const n of result){
   const activity=barEnergy[Math.floor(n.beat/4)];

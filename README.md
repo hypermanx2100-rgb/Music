@@ -141,3 +141,16 @@ Run `npm test` for deterministic score, take, playback and export checks. Build 
 - Add `--webkit` for WebKit integration tests. Real hardware remains the best check for interruptions, lock screen and thermal behavior.
 
 Saved arrangements through version 16 keep their previous score generators. Start a new take to use the new composer. The interface uses locally served DM Sans under the SIL Open Font License in `web-assets/licenses/dm-sans.txt`.
+
+## Synthwave and Vaporwave (version 18)
+
+[Compare the two versions](https://music.hypermanx.com/listen/waves) at the same bar. The comparison recordings use seed 4581, eight bars, default reverb and the original master settings, followed by constant gain adjustment to match loudness. The download contains the previous mix first, then the new mix. The public recordings contain only Phaseform output.
+
+| Open a performance | Timing | What to listen for |
+| --- | --- | --- |
+| [Vaporwave](https://music.hypermanx.com/?demo=vaporwave) | F major, 70 BPM | Gaps in the beat, a fretless line under electric piano, a flute answering the chords |
+| [Synthwave](https://music.hypermanx.com/?demo=synthwave) | D minor, 113 BPM | An octave lead, sustained unison chords, a pulsing bass and a sequencer that steps aside for the lead |
+
+The two genres have seven arrangements. Their new voices layer generated harmonic spectra, velocity-sensitive filters, gentle detuning and delayed vibrato. A band-limited gated room follows the drum fader. A mono component in the reverb tail gives sustained chords a stable center while retaining stereo movement. The dry signal and the 0–100% reverb control keep their previous routing and range. The other 18 styles still use the version 17 composer.
+
+Open [the previous studio sound](https://music.hypermanx.com/?mix=original) to generate version 17 takes. Saved sessions retain their own version. Run `npm test`, then `npm run build` and `python tests/performance-browser.py --wave-audit` to verify the score rules and 28 stereo renders. Run `python tests/compare-browser.py` and add `--webkit` to test playback, switching and the links on mobile WebKit.

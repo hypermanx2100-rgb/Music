@@ -40,7 +40,7 @@ let audio=new AudioEngine();
 const retiredAudio=new Map();
 function retireAudio(engine){
  clearTimeout(retiredAudio.get(engine));retiredAudio.delete(engine);engine.silence();engine.fm?.dispose();
- for(const node of [engine.master,engine.analyser,engine.dry,engine.wet,engine.convolver,engine.reverbReturn,engine.roomReturn,...engine.buses.values()])node.disconnect();
+ for(const node of [engine.master,engine.analyser,engine.dry,engine.wet,engine.convolver,engine.reverbReturn,engine.roomReturn,engine.wideTail,engine.centerTail,...engine.buses.values()])node.disconnect();
 }
 function crossfadeAudio(boundary){
  const previous=audio,next=new AudioEngine(previous.ctx);
@@ -57,7 +57,10 @@ function crossfadeAudio(boundary){
  audio=next;
 }
 let patchIndex=0, knobs=[...patches[0].knobs],seed=crypto.getRandomValues(new Uint32Array(1))[0],variation=1,score=[],position=0,playing=false,loop=false,token=0,origin=0,timer,frame,auditionTimer,toastTimer;
-const currentArrangementVersion=17;
+// The two comparison links use identical take parameters. Saved sessions
+// always supply their own version, independently of the comparison links.
+const study=new URLSearchParams(location.search);
+const currentArrangementVersion=study.get('mix')==='original'?17:18;
 let energyIndex=1;
 let styleId='synthwave',pendingStyle=null,tempoHome=startingTempo(styleId,seed);
 let soundDesignEnabled=false;
@@ -69,6 +72,10 @@ function groupForStyle(id){
 }
 function defaultInstrumentSound(track){
   if(track==='chords'&&patchIndex!==styles[styleId]?.patch)return patch().name;
+  if(arrangementVersion>=18){
+    const name=waveSessions[styleId]?.[takeIndex]?.[track];
+    if(name)return name;
+  }
   if(arrangementVersion>=17){
     const profile=activeTakeProfile();
     const name=signatureVoice(styleId,track==='chords'?{chordVoice:profile.chord}:{voice:profile[track],track});
@@ -741,7 +748,15 @@ $('resetLevels').onclick=()=>{
  for(const slider of $('pads').querySelectorAll('input')){slider.value=100;slider.oninput()}
  notify('Instrument levels reset');
 };
-const initialTake=makeTake(styleId,seed,-1,currentArrangementVersion);takeIndex=initialTake.index;energyIndex=initialTake.energy;mix=takeMix(styleId,takeIndex,currentArrangementVersion,energyIndex);$('key').value=initialTake.key;tempoHome=initialTake.bpm;$('bpm').value=tempoHome;
+const demos={
+ synthwave:{seed:4581,index:0,key:'D minor',energy:2,bpm:113},
+ vaporwave:{seed:4581,index:0,key:'F major',energy:1,bpm:70}
+};
+const demo=study.get('demo');
+if(Object.hasOwn(demos,demo))styleId=demo;
+const initialTake=Object.hasOwn(demos,demo)?demos[styleId]:makeTake(styleId,seed,-1,currentArrangementVersion);
+seed=voiceSeed=initialTake.seed;
+takeIndex=initialTake.index;energyIndex=initialTake.energy;mix=takeMix(styleId,takeIndex,currentArrangementVersion,energyIndex);$('key').value=initialTake.key;tempoHome=initialTake.bpm;$('bpm').value=tempoHome;
 setPatch(styles[styleId].patch);paintFM();mixer();refreshScore();drawHero();paintRange($('volume'));paintRange($('reverbAmount'));
 
 if(document.documentElement.hasAttribute('data-hosted')){

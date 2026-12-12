@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e10">
+<title>Compare the mixes · Phaseform</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+@font-face{font-family:DM;font-weight:100 1000;src:url(/dm-sans-latin.woff2) format('woff2')}
+*{box-sizing:border-box}
+body{font:16px/1.52 DM,system-ui,sans-serif;background:#090e10;color:#f1f6f8;margin:0;color-scheme:dark}
+main{max-width:980px;padding:28px clamp(16px,4vw,40px) 60px;margin:auto}
+a{color:#69eac3;font-weight:620;text-decoration:none}
+header,.tags,.transport,footer,.options{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{margin-bottom:48px;font-size:14px}
+.brand{color:#fff;display:flex;align-items:center;gap:10px;font-size:23px;letter-spacing:-.05em}
+.brand svg{width:36px;color:#69eac3}
+h1,h2{line-height:1.14;letter-spacing:-.045em;margin:0}
+h1{font-size:clamp(36px,5vw,52px);font-weight:620}
+p{color:#aabbbf;margin:12px 0 0;max-width:650px}
+section{margin-top:28px;display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+article{padding:18px 18px 21px;border:1px solid #293638;border-radius:20px;background:#121a1e;min-width:0}
+.art{position:relative;height:148px;overflow:hidden;border-radius:12px;display:flex;align-items:end;padding:17px}
+canvas,.art:after{position:absolute;inset:0;height:100%;width:100%;object-fit:cover}
+.art:after{content:"";background:linear-gradient(transparent 22%,#040b16d9)}
+.art div{position:relative;z-index:1}
+h2{font-weight:600;font-size:30px}
+small{color:#dee9f3;font-size:13px}
+article p{font-size:14px;margin:16px 0;min-height:3.1em}
+.options{gap:5px;border-radius:12px;background:#090f11;padding:5px}
+button{font:600 14px DM,system-ui;cursor:pointer;border:0;border-radius:8px;min-height:43px;color:#b9c6cb;background:transparent;flex:1}
+button[aria-pressed=true]{background:#1d3833;color:#77f1ca}
+.transport{margin:19px 0}
+.play{display:grid;place-items:center;border-radius:100%;width:46px;height:46px;flex:none;background:#68edc4;color:#132826}
+.play svg{width:22px;fill:currentColor}
+input{width:100%;min-width:0;accent-color:#68edc4;cursor:pointer}
+output{font-size:13px;font-variant-numeric:tabular-nums;color:#c4d2d4;min-width:34px}
+footer{border-top:1px solid #2f3d40;padding-top:15px;font-size:14px}
+.download{font-size:13px;color:#b6c7ca}
+aside{margin-top:22px;font-size:14px;color:#aabbbf}
+:focus-visible{outline:2px solid #68edc4;outline-offset:3px}
+@media(max-width:740px){section{grid-template-columns:1fr}header{margin-bottom:31px}.art{height:126px}article{padding:14px}article p{min-height:0}}
+</style>
+</head>
+<body><main>
+<header><a href="/" class="brand"><svg viewBox="0 0 46 36" aria-hidden="true"><path d="M3 21 7 13M10 27 19 7M17 32 30 4M27 29 36 9M39 22 43 14" stroke="currentColor" stroke-width="4.7" stroke-linecap="round"/></svg>Phaseform</a><a href="/">Open studio →</a></header>
+<h1>Compare the mixes</h1>
+<p>Press play, then switch mixes to hear the same bar in each version. Both performances use the same seed, tempo and key, with loudness matched for comparison.</p>
+<section aria-label="Listening comparisons"></section>
+<aside>The old and new arrangements each run for eight bars. Open either one in the studio to keep it going, edit the instruments or save a session.</aside>
+</main>
+<script src="/listen/wave-covers.js"></script>
+<script>
+const styles={synthwave:1,vaporwave:1};
+const takes=[
+ ['vaporwave','Vaporwave','Cassette Dusk','F major',70,'Listen for the space between the piano chords, the bass slides and the answering flute.'],
+ ['synthwave','Synthwave','Neon Highway','D minor',113,'Follow the octave lead over the pulsing bass, then listen for the gaps in the arpeggio.']
+];
+const players=[];
+for(const [id,title,take,key,bpm,hint] of takes){
+ const card=document.createElement('article'),url='/listen/'+id+'-studio18.mp3',span=32*60/bpm;
+ card.innerHTML='<div class="art"><div><h2>'+title+'</h2><small>'+take+' · '+bpm+' BPM · '+key+'</small></div></div>'+
+  '<p>'+hint+'</p><div class="options" role="group" aria-label="'+title+' arrangement"><button aria-pressed="false">Previous mix</button><button aria-pressed="true">New mix</button></div>'+
+  '<div class="transport"><button class="play" aria-label="Play '+title+'"></button><input aria-label="'+title+' position" type="range" step="0.01" min="0" value="0" max="'+span+'"><output>0:00</output></div>'+
+  '<footer><a class="open" href="/?demo='+id+'">Play in studio →</a><a class="download" href="'+url+'" download>Both mixes ↓</a></footer><p role="alert" hidden>Couldn’t start playback. Try the MP3 download.</p>';
+ card.querySelector('.art').prepend(styleCover(id));
+ const player=document.createElement('audio');player.preload='metadata';card.append(player);players.push(player);
+ const get=s=>card.querySelector(s),choices=card.querySelectorAll('.options button'),play=get('.play'),seek=get('input');
+ let choice=1,offset=0;
+ function draw(){
+  play.setAttribute('aria-label',(player.paused?'Play ':'Pause ')+title);
+  play.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(player.paused?'M6 3 21 12 6 21Z':'M5 4H10V20H5ZM14 4H19V20H14Z')+'"/></svg>';
+ }
+ function paint(){
+  seek.value=offset;get('output').textContent='0:'+String(Math.floor(offset)).padStart(2,'0');
+ }
+ function jump(){
+  if(player.readyState>=1)player.currentTime=choice*span+offset;
+ }
+ // A local media object is seekable even on hosts without byte-range support.
+ play.disabled=true;
+ play.textContent='…';
+ fetch(url).then(response=>{
+  if(!response.ok)throw Error('Audio unavailable');
+  return response.blob();
+ }).then(file=>{
+  player.src=URL.createObjectURL(file);play.disabled=false;draw();
+ }).catch(()=>{get('[role=alert]').hidden=false});
+ player.onloadedmetadata=jump;
+ let repaint;
+ function update(){
+  if(player.paused)return;
+  repaint=requestAnimationFrame(update);
+  sync();
+ }
+ function sync(){
+  if(player.seeking||player.paused)return;
+  const t=player.currentTime-choice*span;
+  if(t<0)return;
+  if(t>=span-.05){player.pause();offset=0;jump()}else offset=t;
+  paint();
+ };
+ player.onended=()=>{offset=0;paint();jump()};
+ player.ontimeupdate=sync;
+ player.onplay=()=>{draw();cancelAnimationFrame(repaint);update()};
+ player.onpause=()=>{cancelAnimationFrame(repaint);draw()};
+ play.onclick=async()=>{
+  if(!player.paused){sync();player.pause();return}
+  players.forEach(other=>{if(other!==player)other.pause()});
+  get('[role=alert]').hidden=true;
+  if(offset>span-.1)offset=0;
+  jump();
+  try{await player.play()}catch{get('[role=alert]').hidden=false}
+ };
+ choices.forEach((button,i)=>button.onclick=()=>{
+  if(!player.paused&&!player.seeking)offset=Math.max(0,Math.min(span-.1,player.currentTime-choice*span));
+  choice=i;choices.forEach((el,j)=>el.setAttribute('aria-pressed',j===choice));
+  get('.open').href='/?demo='+id+(choice?'':'&mix=original');jump();paint();
+ });
+ seek.oninput=()=>{offset=Number(seek.value);jump();paint()};
+ document.querySelector('section').append(card);
+}
+</script></body></html>

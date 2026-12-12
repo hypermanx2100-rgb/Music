@@ -53,7 +53,14 @@ class AudioEngine {
       this.roomReturn.connect(this.reverbReturn);this.wet.connect(this.reverbReturn);
       this.master=c.createGain(); this.master.gain.value=this.volume;
       const limiter=c.createDynamicsCompressor(); limiter.threshold.value=-12; limiter.ratio.value=6;
-      this.dry.connect(limiter);this.reverbReturn.connect(limiter);limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.45;this.analyser.minDecibels=-85;this.analyser.maxDecibels=-15;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
+      this.dry.connect(limiter);
+      // Fold part of the diffuse tail to mono, preserving its center gain.
+      // The dry signal and the global reverb amount remain independent.
+      this.wideTail=c.createGain();this.centerTail=c.createGain();
+      this.centerTail.channelCount=1;this.centerTail.channelCountMode='explicit';this.centerTail.gain.value=0;
+      this.reverbReturn.connect(this.wideTail).connect(limiter);
+      this.reverbReturn.connect(this.centerTail).connect(limiter);
+      limiter.connect(this.master);this.analyser=c.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.45;this.analyser.minDecibels=-85;this.analyser.maxDecibels=-15;this.spectrum=new Uint8Array(this.analyser.frequencyBinCount);this.master.connect(this.analyser);this.analyser.connect(c.destination);
     }
     if(!this.context)await playbackGate.unlock(this.ctx);
   }
@@ -169,6 +176,9 @@ class AudioEngine {
   }
   beginPhrase(score,patch,origin,beat){
     this.expressive=score.takeVersion>=17;
+    const mono=score.takeVersion===18?(score.character==='vaporwave'?.44:.28):0;
+    this.wideTail.gain.setValueAtTime(1-mono,Math.max(this.ctx.currentTime,origin));
+    this.centerTail.gain.setValueAtTime(mono,Math.max(this.ctx.currentTime,origin));
     this.characterStyle=score.character;this.phraseBeat=beat;
     if(toneSpaces[score.character])this.toneStage??=new ToneStage(this,score.character,beat);
     this.toneStage?.tempo(beat,origin);
@@ -630,6 +640,7 @@ class AudioEngine {
     for(const source of sources){source.start(start);source.stop(end+.012)}
   }
   event(patch,n,start,hold,knobs){
+    if(n.waveVoice&&playStudioWave(this,patch,n,start,hold,knobs))return;
     const chord=n.track==='chords';
     if((chord&&patch.wave)||this.expressive||wavePairs[n.voice]){
       const useDefault=!chord||patch===patches[styles[this.characterStyle]?.patch];

@@ -60,10 +60,31 @@ class StudioMix {
       }
     }
   }
+  drumRoom(tape){
+    // Short, gated stereo reflections follow the drum fader and the shared
+    // reverb bypass. A band-pass keeps most of the kick and hats out.
+    const c=this.ctx,len=Math.ceil(c.sampleRate*(tape?.36:.225)),ir=c.createBuffer(2,len,c.sampleRate);
+    for(let channel=0;channel<2;channel++){
+      let state=23671+channel*9011;
+      const samples=ir.getChannelData(channel);
+      for(let i=0;i<len;i++){
+        state=(Math.imul(state,1664525)+1013904223)>>>0;
+        const x=i/len,envelope=clamp((x-.05)*15,0,1)*Math.min(1,(1-x)*9);
+        samples[i]=envelope*(1-.49*x)*(state/2147483648-1);
+      }
+    }
+    const band=c.createBiquadFilter(),room=c.createConvolver(),level=c.createGain();
+    band.type='bandpass';band.frequency.value=tape?850:1270;band.Q.value=.77;
+    room.buffer=ir;level.gain.value=tape?.58:.45;
+    const bus=this.engine.bus('drums');
+    bus.connect(band).connect(room).connect(level).connect(this.engine.roomReturn);
+    this.sends.push([bus,band]);this.nodes.push(band,room,level);
+  }
   phrase(score,origin,beat){
     if(!score.character)return;
     const c=this.ctx,p=genreCharacter[score.character],now=Math.max(origin,c.currentTime),production=score.production;
     if(!this.echo){
+      if(score.takeVersion===18)this.drumRoom(score.character==='vaporwave');
       this.echo=c.createDelay(4);
       if(production)this.echo.delayTime.value=Math.min(3.9,p.delay*beat);
       const low=c.createBiquadFilter(),high=c.createBiquadFilter(),feedback=c.createGain(),pan=c.createStereoPanner(),send=c.createGain();
@@ -148,6 +169,8 @@ class StudioMix {
     }
     const source=this.ctx.createBufferSource();source.buffer=buffer;
     source.detune.value=type===0?0:(stroke%15)-7;
+    if(note.waveKit==='tape'&&type===1)source.detune.value-=182;
+    if(note.waveKit==='gated'&&type===1)source.detune.value-=58;
     const loose=['soft','brush','break','skip'].includes(kit);
     const lag=type===0?0:(loose?.010:.003)*((stroke>>>4)%100)/99;
     source.connect(this.levels.get(level));this.strikes.add(source);
